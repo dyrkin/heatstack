@@ -1,0 +1,17 @@
+services:
+  heatstack:
+    build: .
+    image: heatstack:latest
+    restart: unless-stopped
+    environment:
+      MQTT_USER: ${MQTT_USER}
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+      TZ: Europe/Warsaw
+    volumes:
+      - ./configs/config.yaml:/config/config.yaml:ro
+      - heatstack-data:/data
+    # Run it in log-only mode first:
+    # command: ["-config", "/config/config.yaml", "-dry-run"]
+
+volumes:
+  heatstack-data:
