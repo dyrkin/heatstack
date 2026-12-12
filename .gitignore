@@ -29,6 +29,8 @@ bin/
 ### Mac OS ###
 .DS_Store
 ### heatstack ###
+.idea/
+*.iml
 configs/config.yaml
 state.json
 .env
