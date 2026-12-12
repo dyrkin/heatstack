@@ -1,0 +1,6 @@
+.idea
+.git
+configs/config.yaml
+state.json
+e2e
+*.md

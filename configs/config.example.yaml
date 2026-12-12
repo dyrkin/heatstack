@@ -1,0 +1,73 @@
+mqtt:
+  broker: "tcp://192.168.1.46:1883"   # Mosquitto on Home Assistant
+  username: "${MQTT_USER}"
+  password: "${MQTT_PASSWORD}"
+  client_id: "heatstack"
+
+state_path: "/data/state.json"   # use a local path when not running in Docker
+
+# Zigbee2MQTT devices. Enable `advanced.last_seen: ISO_8601` in Zigbee2MQTT so
+# freshness survives controller restarts.
+sensors:
+  karina:
+    topic: "zigbee2mqtt/temp_karina"
+  yevhen:
+    topic: "zigbee2mqtt/temp_yevhen"
+  masza:
+    topic: "zigbee2mqtt/temp_masza"
+  sypialnia:
+    topic: "zigbee2mqtt/temp_sypialnia"
+  yard:                                 # outdoor sensor, not used by a zone
+    topic: "zigbee2mqtt/temp_yard"
+
+# Add another Sonoff by adding an entry here and pointing zones at it.
+devices:
+  sonoff_1:
+    topic: "heating_1"                  # Tasmota Topic
+    channels: 4
+
+# Relay numbers are defaults/guesses; each zone's sensor and relay can be
+# changed later from Home Assistant (stored in state_path).
+zones:
+  karina:
+    name: "Karina"
+    sensor: karina
+    device: sonoff_1
+    relay: 1
+    target_temperature: 21.0
+    hysteresis: 0.3
+  yevhen:
+    name: "Yevhen"
+    sensor: yevhen
+    device: sonoff_1
+    relay: 2
+    target_temperature: 21.0
+    hysteresis: 0.3
+  masza:
+    name: "Masza"
+    sensor: masza
+    device: sonoff_1
+    relay: 3
+    target_temperature: 21.0
+    hysteresis: 0.3
+
+  sypialnia:
+    name: "Sypialnia"
+    sensor: sypialnia
+    device: sonoff_1
+    relay: 4
+    target_temperature: 20.0
+    hysteresis: 0.3
+
+timing:
+  sensor_timeout: 4h
+  actuator_opening_delay: 3m
+  actuator_closing_delay: 3m
+  minimum_relay_on_time: 10m
+  minimum_relay_off_time: 10m
+  turn_on_stagger: 5s
+
+safety:
+  frost_protection_temperature: 8.0
+  failsafe_pulse: 15m   # Tasmota switches a relay off if not refreshed (min 112s)
+  relay_keepalive: 5m
