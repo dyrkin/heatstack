@@ -19,6 +19,7 @@ type Config struct {
 	Timing    Timing            `yaml:"timing"`
 	Safety    Safety            `yaml:"safety"`
 	Bounds    TemperatureBounds `yaml:"bounds"`
+	Outdoor   Outdoor           `yaml:"outdoor"`
 }
 
 type MQTT struct {
@@ -75,6 +76,45 @@ type TemperatureBounds struct {
 	MaxValid  float64 `yaml:"max_valid"`
 	MinTarget float64 `yaml:"min_target"`
 	MaxTarget float64 `yaml:"max_target"`
+}
+
+// Outdoor configures the optional outdoor temperature input. The referenced
+// sensor is reserved for it and cannot feed a zone. Both features are off
+// unless enabled explicitly.
+type Outdoor struct {
+	Sensor string `yaml:"sensor"`
+	// Smoothing is the time constant of the average used for compensation.
+	Smoothing time.Duration `yaml:"smoothing"`
+	// MinValid and MaxValid bound plausible outdoor readings.
+	MinValid float64 `yaml:"min_valid"`
+	MaxValid float64 `yaml:"max_valid"`
+	// HistoryPath enables a CSV log of room/outdoor temperatures and demand.
+	HistoryPath     string        `yaml:"history_path"`
+	HistoryInterval time.Duration `yaml:"history_interval"`
+
+	SummerLockout SummerLockout `yaml:"summer_lockout"`
+	Compensation  Compensation  `yaml:"compensation"`
+}
+
+// SummerLockout stops automatic heating while the average outdoor
+// temperature stays high. Frost protection still applies.
+type SummerLockout struct {
+	Enabled bool `yaml:"enabled"`
+	// Window is the time constant of the long-term outdoor average (default
+	// 24h). The season only changes after the average has been fed for a full window.
+	Window   time.Duration `yaml:"window"`
+	OnAbove  float64       `yaml:"on_above"`
+	OffBelow float64       `yaml:"off_below"`
+}
+
+// Compensation turns heating on earlier when it is cold outside: the turn-on
+// threshold rises by Gain per degree the outdoor temperature is below
+// Reference (and falls by the same amount above it), limited to MaxShift.
+type Compensation struct {
+	Enabled   bool    `yaml:"enabled"`
+	Reference float64 `yaml:"reference"`
+	Gain      float64 `yaml:"gain"`
+	MaxShift  float64 `yaml:"max_shift"`
 }
 
 var idPattern = regexp.MustCompile(`^[a-z0-9_]+$`)
@@ -137,6 +177,29 @@ func (c *Config) applyDefaults() {
 	if c.Safety.FailsafePulse > 0 && c.Safety.RelayKeepalive == 0 {
 		c.Safety.RelayKeepalive = c.Safety.FailsafePulse / 3
 	}
+	o := &c.Outdoor
+	setDefault(&o.Smoothing, 30*time.Minute)
+	setDefault(&o.HistoryInterval, 10*time.Minute)
+	if o.MinValid == 0 && o.MaxValid == 0 {
+		o.MinValid, o.MaxValid = -40, 50
+	}
+	setDefault(&o.SummerLockout.Window, 24*time.Hour)
+	if o.SummerLockout.Enabled {
+		if o.SummerLockout.OnAbove == 0 && o.SummerLockout.OffBelow == 0 {
+			o.SummerLockout.OnAbove, o.SummerLockout.OffBelow = 17, 15
+		}
+	}
+	if o.Compensation.Enabled {
+		if o.Compensation.Reference == 0 {
+			o.Compensation.Reference = 10
+		}
+		if o.Compensation.Gain == 0 {
+			o.Compensation.Gain = 0.03
+		}
+		if o.Compensation.MaxShift == 0 {
+			o.Compensation.MaxShift = 0.5
+		}
+	}
 	for id, z := range c.Zones {
 		if z.Name == "" {
 			z.Name = id
@@ -177,6 +240,9 @@ func (c *Config) Validate() error {
 	if p := c.Safety.FailsafePulse; p != 0 && p < 112*time.Second {
 		return fmt.Errorf("safety.failsafe_pulse must be at least 112s (Tasmota PulseTime encoding)")
 	}
+	if err := c.validateOutdoor(); err != nil {
+		return err
+	}
 	used := map[string]string{}
 	for id, z := range c.Zones {
 		if !idPattern.MatchString(id) {
@@ -184,6 +250,9 @@ func (c *Config) Validate() error {
 		}
 		if _, ok := c.Sensors[z.Sensor]; !ok {
 			return fmt.Errorf("zone %q: unknown sensor %q", id, z.Sensor)
+		}
+		if z.Sensor == c.Outdoor.Sensor {
+			return fmt.Errorf("zone %q: sensor %q is reserved for outdoor.sensor", id, z.Sensor)
 		}
 		d, ok := c.Devices[z.Device]
 		if !ok {
@@ -203,6 +272,29 @@ func (c *Config) Validate() error {
 		if z.TargetTemperature < c.Bounds.MinTarget || z.TargetTemperature > c.Bounds.MaxTarget {
 			return fmt.Errorf("zone %q: target_temperature outside bounds", id)
 		}
+	}
+	return nil
+}
+
+func (c *Config) validateOutdoor() error {
+	o := c.Outdoor
+	if o.Sensor == "" {
+		if o.SummerLockout.Enabled || o.Compensation.Enabled || o.HistoryPath != "" {
+			return fmt.Errorf("outdoor.sensor is required by the enabled outdoor features")
+		}
+		return nil
+	}
+	if _, ok := c.Sensors[o.Sensor]; !ok {
+		return fmt.Errorf("outdoor.sensor: unknown sensor %q", o.Sensor)
+	}
+	if o.Smoothing < 0 || o.HistoryInterval < 0 || o.MinValid >= o.MaxValid {
+		return fmt.Errorf("outdoor: invalid smoothing, history_interval or valid range")
+	}
+	if s := o.SummerLockout; s.Enabled && (s.Window < 0 || s.OffBelow >= s.OnAbove) {
+		return fmt.Errorf("outdoor.summer_lockout: off_below must be lower than on_above and window positive")
+	}
+	if p := o.Compensation; p.Enabled && (p.Gain < 0 || p.MaxShift < 0) {
+		return fmt.Errorf("outdoor.compensation: gain and max_shift must not be negative")
 	}
 	return nil
 }

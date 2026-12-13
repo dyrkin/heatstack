@@ -1,0 +1,340 @@
+# Home Assistant dashboard for heatstack.
+# Paste into: Dashboard > Edit > Raw configuration editor.
+# Uses only built-in cards. Entity IDs come from heatstack's MQTT Discovery
+# (zones: karina, yevhen, masza, sypialnia; outdoor device "Heating outdoor").
+title: Heating
+views:
+  # ---------------------------------------------------------------- Overview
+  - title: Heating
+    path: heating
+    icon: mdi:radiator
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: conditional
+            conditions:
+              - condition: or
+                conditions:
+                  - condition: state
+                    entity: sensor.heating_karina_status
+                    state_not: ok
+                  - condition: state
+                    entity: sensor.heating_yevhen_status
+                    state_not: ok
+                  - condition: state
+                    entity: sensor.heating_masza_status
+                    state_not: ok
+                  - condition: state
+                    entity: sensor.heating_sypialnia_status
+                    state_not: ok
+            card:
+              type: markdown
+              title: Needs attention
+              content: >-
+                {% set zones = {'Karina': 'karina', 'Yevhen': 'yevhen', 'Masza': 'masza', 'Sypialnia': 'sypialnia'} %}
+                {% for name, id in zones.items() %}
+                {% set s = states('sensor.heating_' ~ id ~ '_status') %}
+                {% if s != 'ok' %}
+                - **{{ name }}**: {{ s | replace('_', ' ') }}
+                {% endif %}
+                {% endfor %}
+          - type: heading
+            heading: Outdoor
+            icon: mdi:weather-partly-cloudy
+          - type: grid
+            columns: 4
+            square: false
+            cards:
+              - type: tile
+                entity: sensor.heating_outdoor_temperature
+                name: Now
+                icon: mdi:thermometer
+              - type: tile
+                entity: sensor.heating_outdoor_average_temperature
+                name: 24 h average
+                icon: mdi:thermometer-lines
+              - type: tile
+                entity: sensor.heating_outdoor_season
+                name: Season
+                icon: mdi:sun-snowflake-variant
+              - type: tile
+                entity: sensor.heating_outdoor_sensor_age
+                name: Sensor age
+                icon: mdi:clock-outline
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Rooms
+            icon: mdi:home-thermometer
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: vertical-stack
+                cards:
+                  - type: thermostat
+                    entity: climate.heating_karina
+                    name: Karina
+                  - type: entities
+                    show_header_toggle: false
+                    entities:
+                      - entity: sensor.heating_karina_control_reason
+                        name: Why
+                      - entity: sensor.heating_karina_actuator
+                        name: Valve
+                      - entity: number.heating_karina_hysteresis
+                        name: Hysteresis
+              - type: vertical-stack
+                cards:
+                  - type: thermostat
+                    entity: climate.heating_yevhen
+                    name: Yevhen
+                  - type: entities
+                    show_header_toggle: false
+                    entities:
+                      - entity: sensor.heating_yevhen_control_reason
+                        name: Why
+                      - entity: sensor.heating_yevhen_actuator
+                        name: Valve
+                      - entity: number.heating_yevhen_hysteresis
+                        name: Hysteresis
+              - type: vertical-stack
+                cards:
+                  - type: thermostat
+                    entity: climate.heating_masza
+                    name: Masza
+                  - type: entities
+                    show_header_toggle: false
+                    entities:
+                      - entity: sensor.heating_masza_control_reason
+                        name: Why
+                      - entity: sensor.heating_masza_actuator
+                        name: Valve
+                      - entity: number.heating_masza_hysteresis
+                        name: Hysteresis
+              - type: vertical-stack
+                cards:
+                  - type: thermostat
+                    entity: climate.heating_sypialnia
+                    name: Sypialnia
+                  - type: entities
+                    show_header_toggle: false
+                    entities:
+                      - entity: sensor.heating_sypialnia_control_reason
+                        name: Why
+                      - entity: sensor.heating_sypialnia_actuator
+                        name: Valve
+                      - entity: number.heating_sypialnia_hysteresis
+                        name: Hysteresis
+  # ----------------------------------------------------------------- History
+  - title: History
+    path: history
+    icon: mdi:chart-line
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Overview (48 h)
+            icon: mdi:chart-timeline-variant
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: history-graph
+                title: Room temperatures
+                hours_to_show: 48
+                entities:
+                  - entity: sensor.heating_karina_temperature
+                    name: Karina
+                  - entity: sensor.heating_yevhen_temperature
+                    name: Yevhen
+                  - entity: sensor.heating_masza_temperature
+                    name: Masza
+                  - entity: sensor.heating_sypialnia_temperature
+                    name: Sypialnia
+              - type: history-graph
+                title: Outdoor temperature
+                hours_to_show: 48
+                entities:
+                  - entity: sensor.heating_outdoor_temperature
+                    name: Now
+                  - entity: sensor.heating_outdoor_average_temperature
+                    name: 24 h average
+          - type: history-graph
+            title: When each zone was heating
+            hours_to_show: 48
+            entities:
+              - entity: binary_sensor.heating_karina_heating_demand
+                name: Karina
+              - entity: binary_sensor.heating_yevhen_heating_demand
+                name: Yevhen
+              - entity: binary_sensor.heating_masza_heating_demand
+                name: Masza
+              - entity: binary_sensor.heating_sypialnia_heating_demand
+                name: Sypialnia
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Per room (24 h)
+            icon: mdi:radiator
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: history-graph
+                title: Karina
+                hours_to_show: 24
+                show_names: true
+                entities:
+                  - entity: sensor.heating_karina_temperature
+                    name: Temperature
+                  - entity: binary_sensor.heating_karina_heating_demand
+                    name: Demand
+                  - entity: binary_sensor.heating_karina_relay_state
+                    name: Relay
+                  - entity: sensor.heating_karina_control_reason
+                    name: Reason
+              - type: history-graph
+                title: Yevhen
+                hours_to_show: 24
+                show_names: true
+                entities:
+                  - entity: sensor.heating_yevhen_temperature
+                    name: Temperature
+                  - entity: binary_sensor.heating_yevhen_heating_demand
+                    name: Demand
+                  - entity: binary_sensor.heating_yevhen_relay_state
+                    name: Relay
+                  - entity: sensor.heating_yevhen_control_reason
+                    name: Reason
+              - type: history-graph
+                title: Masza
+                hours_to_show: 24
+                show_names: true
+                entities:
+                  - entity: sensor.heating_masza_temperature
+                    name: Temperature
+                  - entity: binary_sensor.heating_masza_heating_demand
+                    name: Demand
+                  - entity: binary_sensor.heating_masza_relay_state
+                    name: Relay
+                  - entity: sensor.heating_masza_control_reason
+                    name: Reason
+              - type: history-graph
+                title: Sypialnia
+                hours_to_show: 24
+                show_names: true
+                entities:
+                  - entity: sensor.heating_sypialnia_temperature
+                    name: Temperature
+                  - entity: binary_sensor.heating_sypialnia_heating_demand
+                    name: Demand
+                  - entity: binary_sensor.heating_sypialnia_relay_state
+                    name: Relay
+                  - entity: sensor.heating_sypialnia_control_reason
+                    name: Reason
+  # ------------------------------------------------------ Diagnostics & setup
+  - title: Diagnostics
+    path: diagnostics
+    icon: mdi:stethoscope
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Zones
+            icon: mdi:list-status
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: entities
+                title: Karina
+                show_header_toggle: false
+                entities:
+                  - entity: sensor.heating_karina_status
+                    name: Status
+                  - entity: sensor.heating_karina_control_reason
+                    name: Reason
+                  - entity: sensor.heating_karina_relay_lock_remaining
+                    name: Relay lock remaining
+                  - entity: sensor.heating_karina_sensor_age
+                    name: Sensor age
+                  - entity: binary_sensor.heating_karina_relay_state
+                    name: Relay state
+                  - type: section
+                    label: Mapping
+                  - entity: select.heating_karina_temperature_sensor
+                    name: Temperature sensor
+                  - entity: select.heating_karina_relay
+                    name: Relay
+              - type: entities
+                title: Yevhen
+                show_header_toggle: false
+                entities:
+                  - entity: sensor.heating_yevhen_status
+                    name: Status
+                  - entity: sensor.heating_yevhen_control_reason
+                    name: Reason
+                  - entity: sensor.heating_yevhen_relay_lock_remaining
+                    name: Relay lock remaining
+                  - entity: sensor.heating_yevhen_sensor_age
+                    name: Sensor age
+                  - entity: binary_sensor.heating_yevhen_relay_state
+                    name: Relay state
+                  - type: section
+                    label: Mapping
+                  - entity: select.heating_yevhen_temperature_sensor
+                    name: Temperature sensor
+                  - entity: select.heating_yevhen_relay
+                    name: Relay
+              - type: entities
+                title: Masza
+                show_header_toggle: false
+                entities:
+                  - entity: sensor.heating_masza_status
+                    name: Status
+                  - entity: sensor.heating_masza_control_reason
+                    name: Reason
+                  - entity: sensor.heating_masza_relay_lock_remaining
+                    name: Relay lock remaining
+                  - entity: sensor.heating_masza_sensor_age
+                    name: Sensor age
+                  - entity: binary_sensor.heating_masza_relay_state
+                    name: Relay state
+                  - type: section
+                    label: Mapping
+                  - entity: select.heating_masza_temperature_sensor
+                    name: Temperature sensor
+                  - entity: select.heating_masza_relay
+                    name: Relay
+              - type: entities
+                title: Sypialnia
+                show_header_toggle: false
+                entities:
+                  - entity: sensor.heating_sypialnia_status
+                    name: Status
+                  - entity: sensor.heating_sypialnia_control_reason
+                    name: Reason
+                  - entity: sensor.heating_sypialnia_relay_lock_remaining
+                    name: Relay lock remaining
+                  - entity: sensor.heating_sypialnia_sensor_age
+                    name: Sensor age
+                  - entity: binary_sensor.heating_sypialnia_relay_state
+                    name: Relay state
+                  - type: section
+                    label: Mapping
+                  - entity: select.heating_sypialnia_temperature_sensor
+                    name: Temperature sensor
+                  - entity: select.heating_sypialnia_relay
+                    name: Relay

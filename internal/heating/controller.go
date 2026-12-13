@@ -69,6 +69,7 @@ type zone struct {
 	lastCmdState bool
 	haveCmd      bool
 	mismatchAt   time.Time
+	preheat      bool // heating started early because of outdoor compensation
 }
 
 type Controller struct {
@@ -90,6 +91,13 @@ type Controller struct {
 	trigger           chan struct{}
 	tick              time.Duration
 	lastSensorPersist time.Time
+
+	// Outdoor temperature (only used when cfg.Outdoor.Sensor is set).
+	smooth      average
+	daily       average
+	summer      bool
+	outdoor     outdoorView
+	lastHistory time.Time
 }
 
 type published struct {
@@ -120,6 +128,7 @@ func NewController(cfg *config.Config, mq mqtt.Client, store *state.Store, log *
 	for id, d := range cfg.Devices {
 		c.devices[id] = &device{id: id, cfg: d}
 	}
+	c.restoreOutdoor()
 	relays := c.initialRelays(saved)
 	for _, id := range c.order {
 		zc := cfg.Zones[id]
@@ -134,7 +143,7 @@ func NewController(cfg *config.Config, mq mqtt.Client, store *state.Store, log *
 			if s.Mode == string(ModeOff) || s.Mode == string(ModeHeat) {
 				z.mode = Mode(s.Mode)
 			}
-			if _, ok := c.sensors[s.Sensor]; ok {
+			if _, ok := c.sensors[s.Sensor]; ok && s.Sensor != cfg.Outdoor.Sensor {
 				z.sensorID = s.Sensor
 			}
 		}
@@ -217,6 +226,9 @@ func (c *Controller) relayOptions() []string {
 func (c *Controller) sensorOptions() []string {
 	opts := make([]string, 0, len(c.sensors))
 	for id := range c.sensors {
+		if id == c.cfg.Outdoor.Sensor {
+			continue
+		}
 		opts = append(opts, id)
 	}
 	sortStrings(opts)
@@ -375,8 +387,12 @@ func (c *Controller) onSensor(id string, m mqtt.Message) {
 	if !s.hasData || at.After(s.at) {
 		s.value, s.at, s.hasData = v, at, true
 		updated = true
+		if id == c.cfg.Outdoor.Sensor {
+			c.outdoorSampleLocked(v, at)
+		}
 		if c.lastSensorPersist.IsZero() || c.now().Sub(c.lastSensorPersist) >= time.Minute {
 			c.persistLocked()
+			c.persistOutdoorLocked()
 			c.lastSensorPersist = c.now()
 		}
 	}
@@ -554,7 +570,7 @@ func (c *Controller) onSensorSet(id string, m mqtt.Message) {
 	sid := strings.TrimSpace(string(m.Payload))
 	c.mu.Lock()
 	s, ok := c.sensors[sid]
-	if !ok {
+	if !ok || sid == c.cfg.Outdoor.Sensor {
 		c.mu.Unlock()
 		c.log.Warn("rejected sensor", "zone", id, "payload", sid)
 		return
@@ -638,12 +654,15 @@ func (c *Controller) Evaluate() {
 		out = append(out, outbound{p.topic, p.payload, false})
 	}
 	c.pending = nil
+	ov := c.outdoorViewLocked(now)
+	c.outdoor = ov
 	for _, id := range c.order {
 		z := c.zones[id]
 		temp, valid := c.tempValid(z.sensor, now)
 		d := Decide(Input{
 			Mode: z.mode, Target: z.target, Hysteresis: z.hysteresis,
 			Frost: c.cfg.Safety.FrostProtection, Temp: temp, TempValid: valid, Current: z.desired,
+			Lead: ov.lead, Summer: ov.summer,
 		})
 		want := ApplyMinTimes(d, z.desired, now.Sub(z.lastChange),
 			c.cfg.Timing.MinRelayOnTime, c.cfg.Timing.MinRelayOffTime)
@@ -656,14 +675,16 @@ func (c *Controller) Evaluate() {
 		if want != z.desired {
 			c.log.Info("demand changed", "zone", id, "heat", want, "temp", temp, "target", z.target, "sensor_valid", valid)
 			z.desired, z.lastChange = want, now
+			z.preheat = want && !d.Forced && temp > z.target-z.hysteresis
 			z.mismatchAt = time.Time{}
 			c.persistLocked()
 		}
 		if cmd, ok := c.relayCommand(z, now); ok {
 			out = append(out, outbound{cmd.topic, cmd.payload, false})
 		}
-		z.reason, z.lockUntil = decisionReason(z, d, want, valid, now, c.cfg.Timing)
+		z.reason, z.lockUntil = decisionReason(z, d, want, valid, ov.summer, now, c.cfg.Timing)
 	}
+	historyRows := c.historyRowsLocked(now, ov)
 	for _, p := range c.stateMessagesLocked(now) {
 		out = append(out, outbound{p[0], p[1], true})
 	}
@@ -672,9 +693,14 @@ func (c *Controller) Evaluate() {
 	for _, o := range out {
 		c.publish(o.topic, o.retain, o.payload)
 	}
+	if len(historyRows) > 0 {
+		if err := appendHistory(c.cfg.Outdoor.HistoryPath, historyRows); err != nil {
+			c.log.Warn("write outdoor history", "err", err)
+		}
+	}
 }
 
-func decisionReason(z *zone, d Decision, want bool, valid bool, now time.Time, timing config.Timing) (string, time.Time) {
+func decisionReason(z *zone, d Decision, want bool, valid bool, summer bool, now time.Time, timing config.Timing) (string, time.Time) {
 	if !valid {
 		return "sensor_unavailable", time.Time{}
 	}
@@ -691,7 +717,13 @@ func decisionReason(z *zone, d Decision, want bool, valid bool, now time.Time, t
 		return "minimum_off_time", z.lastChange.Add(timing.MinRelayOffTime)
 	}
 	if want {
+		if z.preheat {
+			return "preheating", time.Time{}
+		}
 		return "heating", time.Time{}
+	}
+	if summer {
+		return "summer_lockout", time.Time{}
 	}
 	return "idle", time.Time{}
 }

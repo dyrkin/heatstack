@@ -18,6 +18,11 @@ type Input struct {
 	Temp       float64
 	TempValid  bool
 	Current    bool // current desired relay state
+	// Lead raises (or, if negative, lowers) the turn-on threshold; it is the
+	// outdoor compensation and never moves the turn-off threshold.
+	Lead float64
+	// Summer suppresses automatic heating. Frost protection still applies.
+	Summer bool
 }
 
 // Decision is the wanted relay state. Forced decisions bypass the minimum
@@ -41,14 +46,27 @@ func Decide(in Input) Decision {
 	if in.Mode != ModeHeat {
 		return Decision{On: false, Forced: true}
 	}
+	if in.Summer {
+		return Decision{On: false}
+	}
 	switch {
-	case in.Temp <= in.Target-in.Hysteresis:
+	case in.Temp <= onThreshold(in):
 		return Decision{On: true}
 	case in.Temp >= in.Target+in.Hysteresis:
 		return Decision{On: false}
 	default:
 		return Decision{On: in.Current}
 	}
+}
+
+// onThreshold is the temperature at or below which heating starts. The lead
+// is capped so the turn-on threshold always stays below the turn-off one.
+func onThreshold(in Input) float64 {
+	t := in.Target - in.Hysteresis + in.Lead
+	if limit := in.Target + in.Hysteresis - minHysteresis; t > limit {
+		return limit
+	}
+	return t
 }
 
 // ApplyMinTimes holds the current relay state while its minimum on/off

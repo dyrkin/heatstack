@@ -17,7 +17,7 @@ sensors:
     topic: "zigbee2mqtt/temp_masza"
   sypialnia:
     topic: "zigbee2mqtt/temp_sypialnia"
-  yard:                                 # outdoor sensor, not used by a zone
+  yard:                                 # outdoor sensor, see `outdoor` below
     topic: "zigbee2mqtt/temp_yard"
 
 # Add another Sonoff by adding an entry here and pointing zones at it.
@@ -58,6 +58,29 @@ zones:
     relay: 4
     target_temperature: 20.0
     hysteresis: 0.3
+
+# Optional outdoor temperature input. The sensor is reserved for it (it cannot
+# feed a zone). Without `outdoor` nothing below applies; both features are off
+# until enabled. A stale or implausible outdoor reading disables them.
+outdoor:
+  sensor: yard
+  smoothing: 30m                        # averaging for compensation
+  history_path: "/data/outdoor_history.csv"   # CSV log for tuning; omit to disable
+  history_interval: 10m
+  # Keep zones idle while the outdoor average stays warm. Frost protection still
+  # applies. The season changes only after a full `window` of data.
+  summer_lockout:
+    enabled: false
+    window: 24h
+    on_above: 17
+    off_below: 15
+  # Start heating earlier when it is cold outside: the turn-on threshold rises
+  # by `gain` per degree below `reference` (capped at `max_shift`).
+  compensation:
+    enabled: false
+    reference: 10
+    gain: 0.03
+    max_shift: 0.5
 
 timing:
   sensor_timeout: 4h

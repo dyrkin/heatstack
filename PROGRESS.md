@@ -29,6 +29,8 @@ _Last updated: 2026-12-12_
 - Sonoff outage handling invalidates stale relay reports, requests fresh state on recovery, and reapplies the desired state.
 - Dedicated temperature, heating-demand, and reported-relay entities are published for dashboard history charts.
 
+- Outdoor sensor support (`outdoor:` config): HA device, CSV history, summer lockout and turn-on compensation. Deployed to `docker.home` with all three enabled; history is written to `/data/outdoor_history.csv` in the `heatstack-data` volume. Waiting for the first `temp_yard` report (battery sensor, wakes on change).
+
 ## Not yet verified
 - HA MQTT discovery verified: four devices appear as `Heating Karina`, `Heating Yevhen`, `Heating Masza`, and `Heating Sypialnia`.
 - Relay-to-room mapping is a guess; check during installation and fix via HA selects. Relay ON energises the actuator, which opens the valve.
@@ -40,6 +42,7 @@ _Last updated: 2026-12-12_
 1. Installation: confirm each relay drives the intended room's actuator.
 
 ## Later / optional
+- Fit a per-zone thermal model from `outdoor_history.csv` once a few weeks of data exist.
 - Valve exercising (anti-seizure).
 - Boiler control (interface unknown).
 - Separate MQTT user for the controller vs. the Sonoff.

@@ -27,6 +27,27 @@ apply.
 Scope: heatstack only switches the zone relays (relay ON energises the actuator and
 opens the valve). It does not control the boiler.
 
+## Outdoor temperature
+
+Set `outdoor.sensor` (see `configs/config.example.yaml`) to expose the outdoor
+sensor in Home Assistant as a "Heating outdoor" device: temperature, 24 h
+average, sensor age and (with the lockout enabled) season. Each thermostat also
+gets `outdoor_temperature` attributes. The sensor is reserved and cannot be
+chosen for a zone.
+
+- `history_path` appends a CSV row per zone every `history_interval` (room and
+  outdoor temperature, target, demand, reason) to help tune the options below.
+- `summer_lockout` keeps zones idle while the long-term outdoor average is
+  above `on_above` (until it falls below `off_below`); reason
+  `summer_lockout`. Frost protection still applies, and the season state is
+  persisted next to `state_path`.
+- `compensation` raises the turn-on threshold by `gain` per degree the smoothed
+  outdoor temperature is below `reference`, up to `max_shift`; reason
+  `preheating`. The turn-off threshold is unchanged.
+
+Both features fall back to plain thermostat behaviour whenever the outdoor
+reading is stale or implausible.
+
 ## Docker
 
 ```sh
