@@ -1,0 +1,348 @@
+# Home Assistant dashboard for heatstack.
+# Paste into: Dashboard > Edit > Raw configuration editor.
+# Uses only built-in cards. Entity IDs come from heatstack's MQTT Discovery
+# (zones: room_1, room_2, room_3, room_4; outdoor device "Heating outdoor").
+title: Heating
+views:
+  # ---------------------------------------------------------------- Overview
+  - title: Heating
+    path: heating
+    icon: mdi:radiator
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: conditional
+            conditions:
+              - condition: or
+                conditions:
+                  - condition: state
+                    entity: sensor.heating_room_1_status
+                    state_not: ok
+                  - condition: state
+                    entity: sensor.heating_room_2_status
+                    state_not: ok
+                  - condition: state
+                    entity: sensor.heating_room_3_status
+                    state_not: ok
+                  - condition: state
+                    entity: sensor.heating_room_4_status
+                    state_not: ok
+            card:
+              type: markdown
+              title: Needs attention
+              content: >-
+                {% set zones = {'Room 1': 'room_1', 'Room 2': 'room_2', 'Room 3': 'room_3', 'Room 4': 'room_4'} %}
+                {% for name, id in zones.items() %}
+                {% set s = states('sensor.heating_' ~ id ~ '_status') %}
+                {% if s != 'ok' %}
+                - **{{ name }}**: {{ s | replace('_', ' ') }}
+                {% endif %}
+                {% endfor %}
+          - type: heading
+            heading: Outdoor
+            icon: mdi:weather-partly-cloudy
+          - type: grid
+            columns: 4
+            square: false
+            cards:
+              - type: tile
+                entity: sensor.heating_outdoor_temperature
+                name: Now
+                icon: mdi:thermometer
+              - type: tile
+                entity: sensor.heating_outdoor_average_temperature
+                name: 24 h average
+                icon: mdi:thermometer-lines
+              - type: tile
+                entity: sensor.heating_outdoor_season
+                name: Season
+                icon: mdi:sun-snowflake-variant
+              - type: tile
+                entity: sensor.heating_outdoor_sensor_age
+                name: Sensor age
+                icon: mdi:clock-outline
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Rooms
+            icon: mdi:home-thermometer
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: vertical-stack
+                cards:
+                  - type: thermostat
+                    entity: climate.heating_room_1
+                    name: Room 1
+                  - type: entities
+                    show_header_toggle: false
+                    entities:
+                      - entity: sensor.heating_room_1_control_reason
+                        name: Why
+                      - entity: sensor.heating_room_1_actuator
+                        name: Valve
+                      - entity: number.heating_room_1_hysteresis
+                        name: Hysteresis
+              - type: vertical-stack
+                cards:
+                  - type: thermostat
+                    entity: climate.heating_room_2
+                    name: Room 2
+                  - type: entities
+                    show_header_toggle: false
+                    entities:
+                      - entity: sensor.heating_room_2_control_reason
+                        name: Why
+                      - entity: sensor.heating_room_2_actuator
+                        name: Valve
+                      - entity: number.heating_room_2_hysteresis
+                        name: Hysteresis
+              - type: vertical-stack
+                cards:
+                  - type: thermostat
+                    entity: climate.heating_room_3
+                    name: Room 3
+                  - type: entities
+                    show_header_toggle: false
+                    entities:
+                      - entity: sensor.heating_room_3_control_reason
+                        name: Why
+                      - entity: sensor.heating_room_3_actuator
+                        name: Valve
+                      - entity: number.heating_room_3_hysteresis
+                        name: Hysteresis
+              - type: vertical-stack
+                cards:
+                  - type: thermostat
+                    entity: climate.heating_room_4
+                    name: Room 4
+                  - type: entities
+                    show_header_toggle: false
+                    entities:
+                      - entity: sensor.heating_room_4_control_reason
+                        name: Why
+                      - entity: sensor.heating_room_4_actuator
+                        name: Valve
+                      - entity: number.heating_room_4_hysteresis
+                        name: Hysteresis
+  # ----------------------------------------------------------------- History
+  - title: History
+    path: history
+    icon: mdi:chart-line
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Overview (48 h)
+            icon: mdi:chart-timeline-variant
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: history-graph
+                title: Room temperatures
+                hours_to_show: 48
+                entities:
+                  - entity: sensor.heating_room_1_temperature
+                    name: Room 1
+                  - entity: sensor.heating_room_1_average_temperature
+                    name: Room 1 24 h average
+                  - entity: sensor.heating_room_2_temperature
+                    name: Room 2
+                  - entity: sensor.heating_room_2_average_temperature
+                    name: Room 2 24 h average
+                  - entity: sensor.heating_room_3_temperature
+                    name: Room 3
+                  - entity: sensor.heating_room_3_average_temperature
+                    name: Room 3 24 h average
+                  - entity: sensor.heating_room_4_temperature
+                    name: Room 4
+                  - entity: sensor.heating_room_4_average_temperature
+                    name: Room 4 24 h average
+              - type: history-graph
+                title: Outdoor temperature
+                hours_to_show: 48
+                entities:
+                  - entity: sensor.heating_outdoor_temperature
+                    name: Now
+                  - entity: sensor.heating_outdoor_average_temperature
+                    name: 24 h average
+          - type: history-graph
+            title: When each zone was heating
+            hours_to_show: 48
+            entities:
+              - entity: binary_sensor.heating_room_1_heating_demand
+                name: Room 1
+              - entity: binary_sensor.heating_room_2_heating_demand
+                name: Room 2
+              - entity: binary_sensor.heating_room_3_heating_demand
+                name: Room 3
+              - entity: binary_sensor.heating_room_4_heating_demand
+                name: Room 4
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Per room (24 h)
+            icon: mdi:radiator
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: history-graph
+                title: Room 1
+                hours_to_show: 24
+                show_names: true
+                entities:
+                  - entity: sensor.heating_room_1_temperature
+                    name: Temperature
+                  - entity: binary_sensor.heating_room_1_heating_demand
+                    name: Demand
+                  - entity: binary_sensor.heating_room_1_relay_state
+                    name: Relay
+                  - entity: sensor.heating_room_1_control_reason
+                    name: Reason
+              - type: history-graph
+                title: Room 2
+                hours_to_show: 24
+                show_names: true
+                entities:
+                  - entity: sensor.heating_room_2_temperature
+                    name: Temperature
+                  - entity: binary_sensor.heating_room_2_heating_demand
+                    name: Demand
+                  - entity: binary_sensor.heating_room_2_relay_state
+                    name: Relay
+                  - entity: sensor.heating_room_2_control_reason
+                    name: Reason
+              - type: history-graph
+                title: Room 3
+                hours_to_show: 24
+                show_names: true
+                entities:
+                  - entity: sensor.heating_room_3_temperature
+                    name: Temperature
+                  - entity: binary_sensor.heating_room_3_heating_demand
+                    name: Demand
+                  - entity: binary_sensor.heating_room_3_relay_state
+                    name: Relay
+                  - entity: sensor.heating_room_3_control_reason
+                    name: Reason
+              - type: history-graph
+                title: Room 4
+                hours_to_show: 24
+                show_names: true
+                entities:
+                  - entity: sensor.heating_room_4_temperature
+                    name: Temperature
+                  - entity: binary_sensor.heating_room_4_heating_demand
+                    name: Demand
+                  - entity: binary_sensor.heating_room_4_relay_state
+                    name: Relay
+                  - entity: sensor.heating_room_4_control_reason
+                    name: Reason
+  # ------------------------------------------------------ Diagnostics & setup
+  - title: Diagnostics
+    path: diagnostics
+    icon: mdi:stethoscope
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Zones
+            icon: mdi:list-status
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: entities
+                title: Room 1
+                show_header_toggle: false
+                entities:
+                  - entity: sensor.heating_room_1_status
+                    name: Status
+                  - entity: sensor.heating_room_1_control_reason
+                    name: Reason
+                  - entity: sensor.heating_room_1_relay_lock_remaining
+                    name: Relay lock remaining
+                  - entity: sensor.heating_room_1_sensor_age
+                    name: Sensor age
+                  - entity: binary_sensor.heating_room_1_relay_state
+                    name: Relay state
+                  - type: section
+                    label: Mapping
+                  - entity: select.heating_room_1_temperature_sensor
+                    name: Temperature sensor
+                  - entity: select.heating_room_1_relay
+                    name: Relay
+              - type: entities
+                title: Room 2
+                show_header_toggle: false
+                entities:
+                  - entity: sensor.heating_room_2_status
+                    name: Status
+                  - entity: sensor.heating_room_2_control_reason
+                    name: Reason
+                  - entity: sensor.heating_room_2_relay_lock_remaining
+                    name: Relay lock remaining
+                  - entity: sensor.heating_room_2_sensor_age
+                    name: Sensor age
+                  - entity: binary_sensor.heating_room_2_relay_state
+                    name: Relay state
+                  - type: section
+                    label: Mapping
+                  - entity: select.heating_room_2_temperature_sensor
+                    name: Temperature sensor
+                  - entity: select.heating_room_2_relay
+                    name: Relay
+              - type: entities
+                title: Room 3
+                show_header_toggle: false
+                entities:
+                  - entity: sensor.heating_room_3_status
+                    name: Status
+                  - entity: sensor.heating_room_3_control_reason
+                    name: Reason
+                  - entity: sensor.heating_room_3_relay_lock_remaining
+                    name: Relay lock remaining
+                  - entity: sensor.heating_room_3_sensor_age
+                    name: Sensor age
+                  - entity: binary_sensor.heating_room_3_relay_state
+                    name: Relay state
+                  - type: section
+                    label: Mapping
+                  - entity: select.heating_room_3_temperature_sensor
+                    name: Temperature sensor
+                  - entity: select.heating_room_3_relay
+                    name: Relay
+              - type: entities
+                title: Room 4
+                show_header_toggle: false
+                entities:
+                  - entity: sensor.heating_room_4_status
+                    name: Status
+                  - entity: sensor.heating_room_4_control_reason
+                    name: Reason
+                  - entity: sensor.heating_room_4_relay_lock_remaining
+                    name: Relay lock remaining
+                  - entity: sensor.heating_room_4_sensor_age
+                    name: Sensor age
+                  - entity: binary_sensor.heating_room_4_relay_state
+                    name: Relay state
+                  - type: section
+                    label: Mapping
+                  - entity: select.heating_room_4_temperature_sensor
+                    name: Temperature sensor
+                  - entity: select.heating_room_4_relay
+                    name: Relay

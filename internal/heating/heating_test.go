@@ -1,9 +1,14 @@
 package heating
 
 import (
+	"encoding/json"
 	"io"
 	"log/slog"
+	"math"
+	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -163,6 +168,9 @@ func TestControllerPublishesChartStates(t *testing.T) {
 	if got, _ := mq.last("heatstack/zones/room/temperature"); got != "19.5" {
 		t.Errorf("temperature state = %q", got)
 	}
+	if got, _ := mq.last("heatstack/zones/room/average_temperature"); got != "19.5" {
+		t.Errorf("average temperature state = %q", got)
+	}
 	if got, _ := mq.last("heatstack/zones/room/heating"); got != "ON" {
 		t.Errorf("heating state = %q", got)
 	}
@@ -177,6 +185,35 @@ func TestControllerPublishesChartStates(t *testing.T) {
 	c.Evaluate()
 	if got, _ := mq.last("heatstack/zones/room/relay_state"); got != "ON" {
 		t.Errorf("reported relay state = %q", got)
+	}
+}
+
+func TestRoomAverageTemperatureUses24HourWindow(t *testing.T) {
+	c, mq, now := newTestController(t)
+	c.cfg.Timing.SensorTimeout = 48 * time.Hour
+	c.onSensor("s1", sensorMsg(`{"temperature":19.5}`))
+	*now = now.Add(24 * time.Hour)
+	c.onSensor("s1", sensorMsg(`{"temperature":20.5}`))
+	want := 19.5 + (1-math.Exp(-1))*1
+	if got := c.roomAverages["room"].value; math.Abs(got-want) > 1e-9 {
+		t.Errorf("24-hour average = %v, want %v", got, want)
+	}
+	c.Evaluate()
+	if got, _ := mq.last("heatstack/zones/room/average_temperature"); got != "20.1" {
+		t.Errorf("published average temperature = %q, want 20.1", got)
+	}
+
+	c.publishDiscovery()
+	var discovery map[string]any
+	for _, p := range mq.pubs {
+		if p.topic == "homeassistant/sensor/heatstack_room_average_temperature/config" {
+			if err := json.Unmarshal([]byte(p.payload), &discovery); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if got := discovery["state_topic"]; got != "heatstack/zones/room/average_temperature" {
+		t.Errorf("average discovery state topic = %v", got)
 	}
 }
 
@@ -316,5 +353,195 @@ func TestControllerRestoresMinimumTimeAfterRestart(t *testing.T) {
 	z := c2.zones["room"]
 	if !z.desired || !z.lastChange.Equal(*now) {
 		t.Fatalf("demand not restored: desired=%v lastChange=%v", z.desired, z.lastChange)
+	}
+}
+
+func TestDecideOutdoor(t *testing.T) {
+	base := Input{Mode: ModeHeat, Target: 21, Hysteresis: 0.5, TempValid: true, Temp: 20.8}
+	if Decide(base).On {
+		t.Error("inside band must not start heating without lead")
+	}
+	in := base
+	in.Lead = 0.4
+	if !Decide(in).On {
+		t.Error("positive lead must start heating earlier")
+	}
+	in.Lead = 5
+	in.Temp = 21.45
+	if Decide(in).On {
+		t.Error("lead must be capped below the turn-off threshold")
+	}
+	in = base
+	in.Temp, in.Lead = 20.4, -0.2
+	if Decide(in).On {
+		t.Error("negative lead must start heating later")
+	}
+	in = base
+	in.Temp, in.Summer = 19, true
+	if Decide(in).On {
+		t.Error("summer must suppress heating")
+	}
+	in.Mode, in.Frost, in.Temp = ModeOff, 8, 7
+	if !Decide(in).On {
+		t.Error("frost protection must work in summer")
+	}
+}
+
+func TestAverageRestartsAfterGap(t *testing.T) {
+	var a average
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	a.add(10, t0, time.Hour, 2*time.Hour)
+	a.add(20, t0.Add(time.Hour), time.Hour, 2*time.Hour)
+	if a.value <= 10 || a.value >= 20 {
+		t.Errorf("average should move towards new sample, got %v", a.value)
+	}
+	a.add(30, t0.Add(10*time.Hour), time.Hour, 2*time.Hour)
+	if a.value != 30 || !a.since.Equal(t0.Add(10*time.Hour)) {
+		t.Errorf("gap must restart the average, got %+v", a)
+	}
+}
+
+func newOutdoorController(t *testing.T, o config.Outdoor) (*Controller, *fakeMQ, *time.Time) {
+	t.Helper()
+	o.Sensor = "out"
+	o.MinValid, o.MaxValid = -40, 50
+	o.Smoothing = 30 * time.Minute
+	o.SummerLockout.Window = time.Hour
+	timing := timingForTest()
+	timing.SensorTimeout = 3 * time.Hour
+	cfg := &config.Config{
+		MQTT: config.MQTT{BaseTopic: "heatstack", DiscoveryPrefix: "homeassistant"},
+		Sensors: map[string]config.Sensor{
+			"s1":  {Topic: "z2m/s1", Field: "temperature"},
+			"out": {Topic: "z2m/out", Field: "temperature"},
+		},
+		Devices: map[string]config.Device{"d1": {Topic: "heating_device", Channels: 4}},
+		Zones: map[string]config.Zone{
+			"room": {Name: "Room", Sensor: "s1", Device: "d1", Relay: 2, TargetTemperature: 21, Hysteresis: 0.5},
+		},
+		Timing:  timing,
+		Safety:  config.Safety{FrostProtection: 8},
+		Bounds:  config.TemperatureBounds{MinValid: -10, MaxValid: 50, MinTarget: 5, MaxTarget: 30},
+		Outdoor: o,
+	}
+	return newControllerWithStore(t, cfg, state.New(filepath.Join(t.TempDir(), "state.json")))
+}
+
+func outdoorMsg(v string) mqtt.Message {
+	return mqtt.Message{Topic: "z2m/out", Payload: []byte(`{"temperature":` + v + `}`)}
+}
+
+func TestOutdoorCompensationPreheats(t *testing.T) {
+	c, mq, _ := newOutdoorController(t, config.Outdoor{
+		Compensation: config.Compensation{Enabled: true, Reference: 10, Gain: 0.05, MaxShift: 0.5},
+	})
+	c.onSensor("out", outdoorMsg("-10"))
+	c.onSensor("s1", sensorMsg(`{"temperature": 20.8}`)) // inside the 20.5..21.5 band
+	c.Evaluate()
+	if got, _ := mq.last("cmnd/heating_device/POWER2"); got != "ON" {
+		t.Fatalf("cold outdoor must start heating early, got %q", got)
+	}
+	if got, _ := mq.last("heatstack/zones/room/reason"); got != "preheating" {
+		t.Errorf("reason = %q", got)
+	}
+	if got, _ := mq.last("heatstack/zones/room/attributes"); got != `{"outdoor_compensation":0.5,"outdoor_temperature":-10}` {
+		t.Errorf("attributes = %q", got)
+	}
+	if got, _ := mq.last("heatstack/outdoor/temperature"); got != "-10" {
+		t.Errorf("outdoor temperature = %q", got)
+	}
+}
+
+func TestOutdoorIgnoredWhenStaleOrImplausible(t *testing.T) {
+	c, mq, now := newOutdoorController(t, config.Outdoor{
+		Compensation: config.Compensation{Enabled: true, Reference: 10, Gain: 0.05, MaxShift: 0.5},
+	})
+	c.onSensor("out", outdoorMsg("-10"))
+	*now = now.Add(4 * time.Hour) // outdoor reading becomes stale
+	c.onSensor("s1", sensorMsg(`{"temperature": 20.8}`))
+	c.Evaluate()
+	if got, _ := mq.last("cmnd/heating_device/POWER2"); got == "ON" {
+		t.Error("stale outdoor reading must not change control")
+	}
+	c.onSensor("out", outdoorMsg("-99"))
+	c.Evaluate()
+	if got, _ := mq.last("heatstack/outdoor/temperature"); got != "None" {
+		t.Errorf("implausible outdoor reading published as %q", got)
+	}
+}
+
+func TestSummerLockout(t *testing.T) {
+	c, mq, now := newOutdoorController(t, config.Outdoor{
+		SummerLockout: config.SummerLockout{Enabled: true, OnAbove: 17, OffBelow: 15},
+	})
+	feed := func(outdoor string) {
+		c.onSensor("out", mqtt.Message{Topic: "z2m/out", Payload: []byte(`{"temperature":` + outdoor + `,"last_seen":` +
+			strconv.FormatInt(now.UnixMilli(), 10) + `}`)})
+		c.onSensor("s1", mqtt.Message{Topic: "z2m/s1", Payload: []byte(`{"temperature":19,"last_seen":` +
+			strconv.FormatInt(now.UnixMilli(), 10) + `}`)})
+		c.Evaluate()
+	}
+	feed("22")
+	if got, _ := mq.last("heatstack/outdoor/season"); got != "winter" {
+		t.Fatalf("season must wait for a full window, got %q", got)
+	}
+	if got, _ := mq.last("cmnd/heating_device/POWER2"); got != "ON" {
+		t.Fatalf("heating expected before summer starts, got %q", got)
+	}
+	*now = now.Add(61 * time.Minute)
+	feed("22")
+	if got, _ := mq.last("heatstack/outdoor/season"); got != "summer" {
+		t.Fatalf("season = %q, want summer", got)
+	}
+	*now = now.Add(11 * time.Minute) // past the minimum on/off times
+	feed("22")
+	if got, _ := mq.last("heatstack/zones/room/reason"); got != "summer_lockout" {
+		t.Errorf("reason = %q", got)
+	}
+	if got, _ := mq.last("cmnd/heating_device/POWER2"); got != "OFF" {
+		t.Errorf("summer must switch heating off, got %q", got)
+	}
+	for i := 0; i < 6; i++ { // average falls below off_below
+		*now = now.Add(30 * time.Minute)
+		feed("5")
+	}
+	if got, _ := mq.last("heatstack/outdoor/season"); got != "winter" {
+		t.Errorf("season = %q, want winter", got)
+	}
+}
+
+func TestOutdoorSensorNotSelectableForZone(t *testing.T) {
+	c, _, _ := newOutdoorController(t, config.Outdoor{})
+	c.onSensorSet("room", mqtt.Message{Payload: []byte("out")})
+	if c.zones["room"].sensorID != "s1" {
+		t.Error("outdoor sensor must not be assignable to a zone")
+	}
+	for _, o := range c.sensorOptions() {
+		if o == "out" {
+			t.Error("outdoor sensor listed as a zone sensor option")
+		}
+	}
+}
+
+func TestOutdoorHistoryCSV(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.csv")
+	c, _, now := newOutdoorController(t, config.Outdoor{HistoryPath: path, HistoryInterval: 10 * time.Minute})
+	c.onSensor("out", outdoorMsg("3.5"))
+	c.onSensor("s1", sensorMsg(`{"temperature": 19.5}`))
+	c.Evaluate()
+	c.Evaluate() // within the interval: no second sample
+	*now = now.Add(11 * time.Minute)
+	c.onSensor("s1", sensorMsg(`{"temperature": 19.7}`))
+	c.Evaluate()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	if len(lines) != 3 || !strings.HasPrefix(lines[0], "time,zone,room_temp") {
+		t.Fatalf("unexpected history:\n%s", raw)
+	}
+	if !strings.Contains(lines[1], ",room,19.50,21,0.5,3.50,") {
+		t.Errorf("row = %q", lines[1])
 	}
 }

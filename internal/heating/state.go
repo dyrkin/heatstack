@@ -3,6 +3,7 @@ package heating
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"time"
@@ -50,6 +51,11 @@ func (c *Controller) stateMessagesLocked(now time.Time) [][2]string {
 		}
 		add(c.zoneTopic(id, "current_temperature"), cur)
 		add(c.zoneTopic(id, "temperature"), cur)
+		avg := "None"
+		if daily, ok := c.roomAverages[id]; ok && daily.hasSample {
+			avg = strconv.FormatFloat(daily.value, 'f', 1, 64)
+		}
+		add(c.zoneTopic(id, "average_temperature"), avg)
 		add(c.zoneTopic(id, "target_temperature"), formatFloat(z.target))
 		add(c.zoneTopic(id, "hysteresis"), formatFloat(z.hysteresis))
 		add(c.zoneTopic(id, "mode"), string(z.mode))
@@ -78,12 +84,51 @@ func (c *Controller) stateMessagesLocked(now time.Time) [][2]string {
 		add(c.zoneTopic(id, "lock_remaining"), formatFloat(remaining))
 		add(c.zoneTopic(id, "sensor"), z.sensorID)
 		add(c.zoneTopic(id, "relay"), relayKey(z.device.id, z.relay))
+		if c.outdoorConfigured() {
+			add(c.zoneTopic(id, "attributes"), c.zoneAttributes(c.outdoor))
+		}
+	}
+	if c.outdoorConfigured() {
+		ov := c.outdoor
+		temp, avg, age := "None", "None", "unknown"
+		if ov.valid {
+			temp = formatFloat(ov.temp)
+		}
+		if ov.hasAvg {
+			avg = strconv.FormatFloat(ov.daily, 'f', 1, 64)
+		}
+		if s := c.sensors[c.cfg.Outdoor.Sensor]; s.hasData {
+			age = strconv.Itoa(int(now.Sub(s.at).Minutes()))
+		}
+		add(c.outdoorTopic("temperature"), temp)
+		add(c.outdoorTopic("average"), avg)
+		add(c.outdoorTopic("age"), age)
+		add(c.outdoorTopic("season"), ov.season())
 	}
 	return out
 }
 
+func (c *Controller) outdoorTopic(name string) string {
+	return c.cfg.MQTT.BaseTopic + "/outdoor/" + name
+}
+
+// zoneAttributes is the JSON attribute set shown on the zone's thermostat.
+func (c *Controller) zoneAttributes(ov outdoorView) string {
+	attrs := map[string]any{"outdoor_temperature": nil}
+	if ov.valid {
+		attrs["outdoor_temperature"] = math.Round(ov.temp*10) / 10
+	}
+	if c.cfg.Outdoor.Compensation.Enabled {
+		attrs["outdoor_compensation"] = math.Round(ov.lead*100) / 100
+	}
+	if c.cfg.Outdoor.SummerLockout.Enabled {
+		attrs["season"] = ov.season()
+	}
+	raw, _ := json.Marshal(attrs)
+	return string(raw)
+}
+
 func (c *Controller) publishDiscovery() {
-	prefix := c.cfg.MQTT.DiscoveryPrefix
 	for _, id := range c.order {
 		z := c.zones[id]
 		uid := "heatstack_" + id
@@ -98,10 +143,7 @@ func (c *Controller) publishDiscovery() {
 			"payload_available":     "online",
 			"payload_not_available": "offline",
 		}
-		entities := []struct {
-			component, suffix string
-			body              map[string]any
-		}{
+		entities := []entity{
 			{"climate", "", map[string]any{
 				"name":                      nil,
 				"modes":                     []string{"off", "heat"},
@@ -148,6 +190,13 @@ func (c *Controller) publishDiscovery() {
 				"state_class":         "measurement",
 				"unit_of_measurement": "°C",
 			}},
+			{"sensor", "_average_temperature", map[string]any{
+				"name":                "Average temperature",
+				"state_topic":         c.zoneTopic(id, "average_temperature"),
+				"device_class":        "temperature",
+				"state_class":         "measurement",
+				"unit_of_measurement": "°C",
+			}},
 			{"binary_sensor", "_heating", map[string]any{
 				"name":         "Heating demand",
 				"state_topic":  c.zoneTopic(id, "heating"),
@@ -185,7 +234,7 @@ func (c *Controller) publishDiscovery() {
 				"name":            "Control reason",
 				"state_topic":     c.zoneTopic(id, "reason"),
 				"device_class":    "enum",
-				"options":         []string{"idle", "heating", "minimum_on_time", "minimum_off_time", "sensor_unavailable", "device_offline", "mode_off"},
+				"options":         []string{"idle", "heating", "preheating", "summer_lockout", "minimum_on_time", "minimum_off_time", "sensor_unavailable", "device_offline", "mode_off"},
 				"entity_category": "diagnostic",
 			}},
 			{"sensor", "_lock_remaining", map[string]any{
@@ -195,19 +244,80 @@ func (c *Controller) publishDiscovery() {
 				"entity_category":     "diagnostic",
 			}},
 		}
-		for _, e := range entities {
-			e.body["unique_id"] = uid + e.suffix
-			e.body["device"] = dev
-			for k, v := range avail {
-				e.body[k] = v
-			}
-			raw, err := json.Marshal(e.body)
-			if err != nil {
-				c.log.Error("discovery marshal", "zone", id, "err", err)
-				continue
-			}
-			topic := fmt.Sprintf("%s/%s/%s%s/config", prefix, e.component, uid, e.suffix)
-			c.publish(topic, true, string(raw))
+		if c.outdoorConfigured() {
+			entities[0].body["json_attributes_topic"] = c.zoneTopic(id, "attributes")
 		}
+		c.publishEntities(uid, dev, avail, entities)
 	}
+	if c.outdoorConfigured() {
+		c.publishOutdoorDiscovery()
+	}
+}
+
+type entity struct {
+	component, suffix string
+	body              map[string]any
+}
+
+func (c *Controller) publishEntities(uid string, dev, avail map[string]any, entities []entity) {
+	prefix := c.cfg.MQTT.DiscoveryPrefix
+	for _, e := range entities {
+		e.body["unique_id"] = uid + e.suffix
+		e.body["device"] = dev
+		for k, v := range avail {
+			e.body[k] = v
+		}
+		raw, err := json.Marshal(e.body)
+		if err != nil {
+			c.log.Error("discovery marshal", "device", uid, "err", err)
+			continue
+		}
+		c.publish(fmt.Sprintf("%s/%s/%s%s/config", prefix, e.component, uid, e.suffix), true, string(raw))
+	}
+}
+
+func (c *Controller) publishOutdoorDiscovery() {
+	uid := "heatstack_outdoor"
+	dev := map[string]any{
+		"identifiers":  []string{uid},
+		"name":         "Heating outdoor",
+		"manufacturer": "heatstack",
+		"model":        "Outdoor temperature",
+	}
+	avail := map[string]any{
+		"availability_topic":    c.StatusTopic(),
+		"payload_available":     "online",
+		"payload_not_available": "offline",
+	}
+	entities := []entity{
+		{"sensor", "_temperature", map[string]any{
+			"name":                "Temperature",
+			"state_topic":         c.outdoorTopic("temperature"),
+			"device_class":        "temperature",
+			"state_class":         "measurement",
+			"unit_of_measurement": "°C",
+		}},
+		{"sensor", "_average", map[string]any{
+			"name":                "Average temperature",
+			"state_topic":         c.outdoorTopic("average"),
+			"device_class":        "temperature",
+			"state_class":         "measurement",
+			"unit_of_measurement": "°C",
+		}},
+		{"sensor", "_age", map[string]any{
+			"name":                "Sensor age",
+			"state_topic":         c.outdoorTopic("age"),
+			"unit_of_measurement": "min",
+			"entity_category":     "diagnostic",
+		}},
+	}
+	if c.cfg.Outdoor.SummerLockout.Enabled {
+		entities = append(entities, entity{"sensor", "_season", map[string]any{
+			"name":         "Season",
+			"state_topic":  c.outdoorTopic("season"),
+			"device_class": "enum",
+			"options":      []string{"winter", "summer"},
+		}})
+	}
+	c.publishEntities(uid, dev, avail, entities)
 }
