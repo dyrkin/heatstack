@@ -34,6 +34,11 @@ func (c *Controller) stateMessagesLocked(now time.Time) [][2]string {
 	for _, id := range c.order {
 		z := c.zones[id]
 		temp, valid := c.tempValid(z.sensor, now)
+		if valid {
+			daily := c.roomAverages[id]
+			daily.add(temp, z.sensor.at, 24*time.Hour, c.cfg.Timing.SensorTimeout)
+			c.roomAverages[id] = daily
+		}
 		cur := "None"
 		if valid {
 			cur = formatFloat(temp)

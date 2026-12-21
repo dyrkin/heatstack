@@ -192,13 +192,14 @@ func TestRoomAverageTemperatureUses24HourWindow(t *testing.T) {
 	c, mq, now := newTestController(t)
 	c.cfg.Timing.SensorTimeout = 48 * time.Hour
 	c.onSensor("s1", sensorMsg(`{"temperature":19.5}`))
+	c.Evaluate()
 	*now = now.Add(24 * time.Hour)
 	c.onSensor("s1", sensorMsg(`{"temperature":20.5}`))
+	c.Evaluate()
 	want := 19.5 + (1-math.Exp(-1))*1
 	if got := c.roomAverages["room"].value; math.Abs(got-want) > 1e-9 {
 		t.Errorf("24-hour average = %v, want %v", got, want)
 	}
-	c.Evaluate()
 	if got, _ := mq.last("heatstack/zones/room/average_temperature"); got != "20.1" {
 		t.Errorf("published average temperature = %q, want 20.1", got)
 	}
@@ -265,12 +266,16 @@ func TestControllerRestoresRecentSensorAfterRestart(t *testing.T) {
 	c1, _, now := newControllerWithStore(t, cfg, store)
 	c1.onSensor("s1", sensorMsg(`{"temperature": 19.5}`))
 
-	c2, _, _ := newControllerWithStore(t, cfg, state.New(filepath.Join(dir, "state.json")))
+	c2, mq2, _ := newControllerWithStore(t, cfg, state.New(filepath.Join(dir, "state.json")))
 	if !c2.sensors["s1"].hasData || c2.sensors["s1"].value != 19.5 {
 		t.Fatalf("recent sensor reading was not restored")
 	}
 	if c2.sensors["s1"].at != *now {
 		t.Fatalf("restored sensor timestamp = %v, want %v", c2.sensors["s1"].at, *now)
+	}
+	c2.Evaluate()
+	if got, _ := mq2.last("heatstack/zones/room/average_temperature"); got != "19.5" {
+		t.Errorf("restored average temperature = %q, want 19.5", got)
 	}
 }
 

@@ -32,6 +32,7 @@ bin/
 .idea/
 *.iml
 .local-info.md
+homeassistant/dashboard.generated.yaml
 configs/config.yaml
 state.json
 .env

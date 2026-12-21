@@ -69,6 +69,12 @@ configured sensor feeds the zone) and **Relay** (which `device/channel` it
 switches). Changing the relay switches the old one off; a relay already used by
 another zone is rejected. Choices persist across restarts.
 
+Zone identifiers and display names belong in the gitignored
+`configs/config.yaml`. Generate the local dashboard from that config with
+`make build-dashboard`; paste the generated, gitignored
+`homeassistant/dashboard.generated.yaml` into Dashboard > Edit > Raw configuration editor.
+Only the generic dashboard template and example config are tracked.
+
 ## Tests
 
 ```sh

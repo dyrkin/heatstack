@@ -389,15 +389,6 @@ func (c *Controller) onSensor(id string, m mqtt.Message) {
 	if !s.hasData || at.After(s.at) {
 		s.value, s.at, s.hasData = v, at, true
 		updated = true
-		for _, z := range c.zones {
-			if z.sensor == s && s.available &&
-				v >= c.cfg.Bounds.MinValid && v <= c.cfg.Bounds.MaxValid &&
-				c.now().Sub(at) <= c.cfg.Timing.SensorTimeout {
-				daily := c.roomAverages[z.id]
-				daily.add(v, at, 24*time.Hour, c.cfg.Timing.SensorTimeout)
-				c.roomAverages[z.id] = daily
-			}
-		}
 		if id == c.cfg.Outdoor.Sensor {
 			c.outdoorSampleLocked(v, at)
 		}
