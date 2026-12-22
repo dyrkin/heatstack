@@ -152,20 +152,12 @@ views:
                 entities:
                   - entity: sensor.heating___ZONE_1_ID___temperature
                     name: __ZONE_1_NAME__
-                  - entity: sensor.heating___ZONE_1_ID___average_temperature
-                    name: __ZONE_1_AVERAGE_NAME__
                   - entity: sensor.heating___ZONE_2_ID___temperature
                     name: __ZONE_2_NAME__
-                  - entity: sensor.heating___ZONE_2_ID___average_temperature
-                    name: __ZONE_2_AVERAGE_NAME__
                   - entity: sensor.heating___ZONE_3_ID___temperature
                     name: __ZONE_3_NAME__
-                  - entity: sensor.heating___ZONE_3_ID___average_temperature
-                    name: __ZONE_3_AVERAGE_NAME__
                   - entity: sensor.heating___ZONE_4_ID___temperature
                     name: __ZONE_4_NAME__
-                  - entity: sensor.heating___ZONE_4_ID___average_temperature
-                    name: __ZONE_4_AVERAGE_NAME__
               - type: history-graph
                 title: Outdoor temperature
                 hours_to_show: 48

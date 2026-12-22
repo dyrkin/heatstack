@@ -26,17 +26,13 @@ func TestRenderDashboardUsesConfigNamesAndIDs(t *testing.T) {
 zones:
   - id: __ZONE_1_ID__
     name: __ZONE_1_NAME__
-    average: __ZONE_1_AVERAGE_NAME__
   - id: __ZONE_2_ID__
     name: __ZONE_2_NAME__
-    average: __ZONE_2_AVERAGE_NAME__
     entity: sensor.heating___ZONE_2_ID___temperature
   - id: __ZONE_3_ID__
     name: __ZONE_3_NAME__
-    average: __ZONE_3_AVERAGE_NAME__
   - id: __ZONE_4_ID__
     name: __ZONE_4_NAME__
-    average: __ZONE_4_AVERAGE_NAME__
 content: >-
   {% set zones = __ZONE_MAP__ %}
 `
@@ -46,7 +42,6 @@ content: >-
 	}
 	if !strings.Contains(got, `title: "Room A"`) ||
 		!strings.Contains(got, `sensor.heating_room_b_temperature`) ||
-		!strings.Contains(got, `average: "Room \"B\" 24 h average"`) ||
 		!strings.Contains(got, `{"Room A": "room_a", "Room \"B\"": "room_b", "Room C": "room_c", "Room D": "room_d"}`) {
 		t.Fatalf("generated dashboard did not use configured zone order and names:\n%s", got)
 	}
@@ -80,6 +75,15 @@ func TestTrackedDashboardTemplateRendersAsYAML(t *testing.T) {
 	generated, err := renderDashboard(string(template), cfg)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(generated, "sensor.heating_outdoor_average_temperature") {
+		t.Fatal("expected the outdoor average temperature series")
+	}
+	for i := 1; i <= 4; i++ {
+		entity := fmt.Sprintf("sensor.heating_room_%d_average_temperature", i)
+		if strings.Contains(generated, entity) {
+			t.Fatalf("room average temperature series should be omitted: %s", entity)
+		}
 	}
 	var document any
 	if err := yaml.Unmarshal([]byte(generated), &document); err != nil {

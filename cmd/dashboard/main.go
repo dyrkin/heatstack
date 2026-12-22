@@ -81,11 +81,6 @@ func renderDashboard(template string, cfg *config.Config) (string, error) {
 		slot := i + 1
 		replacements[fmt.Sprintf("__ZONE_%d_ID__", slot)] = zone.ID
 		replacements[fmt.Sprintf("__ZONE_%d_NAME__", slot)] = string(name)
-		averageName, err := json.Marshal(zone.Name + " 24 h average")
-		if err != nil {
-			return "", fmt.Errorf("encode average label: %w", err)
-		}
-		replacements[fmt.Sprintf("__ZONE_%d_AVERAGE_NAME__", slot)] = string(averageName)
 		zoneEntries = append(zoneEntries, string(name)+": "+string(id))
 	}
 	replacements["__ZONE_MAP__"] = "{" + strings.Join(zoneEntries, ", ") + "}"
