@@ -54,9 +54,25 @@ func TestOutdoorValidation(t *testing.T) {
 		"reserved":          "outdoor:\n  sensor: room\n",
 		"must not be negat": "outdoor:\n  sensor: yard\n  compensation: {enabled: true, gain: -1}\n",
 	}
+
 	for want, extra := range cases {
 		if _, err := load(t, extra); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: got %v", want, err)
 		}
+	}
+
+}
+
+func TestWaterDefaults(t *testing.T) {
+	cfg, err := load(t, `
+heating_water:
+  enabled: true
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Water.MinTemperature != 25 || cfg.Water.MaxTemperature != 45 ||
+		cfg.Water.MinimumChangeInterval.Minutes() != 30 {
+		t.Errorf("water defaults: %+v", cfg.Water)
 	}
 }

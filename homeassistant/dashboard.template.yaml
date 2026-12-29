@@ -17,18 +17,7 @@ views:
             conditions:
               - condition: or
                 conditions:
-                  - condition: state
-                    entity: sensor.heating___ZONE_1_ID___status
-                    state_not: ok
-                  - condition: state
-                    entity: sensor.heating___ZONE_2_ID___status
-                    state_not: ok
-                  - condition: state
-                    entity: sensor.heating___ZONE_3_ID___status
-                    state_not: ok
-                  - condition: state
-                    entity: sensor.heating___ZONE_4_ID___status
-                    state_not: ok
+__ZONE_STATUS_CONDITIONS__
             card:
               type: markdown
               title: Needs attention
@@ -63,72 +52,22 @@ views:
                 entity: sensor.heating_outdoor_sensor_age
                 name: Sensor age
                 icon: mdi:clock-outline
+          - type: heading
+            heading: Heating water
+            icon: mdi:water-thermometer
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: sensor.heating_water_control_recommended_temperature
+                name: Recommended temperature
+__WATER_TARGET_ENTITY__
       - type: grid
         column_span: 2
         cards:
           - type: heading
-            heading: Rooms
+            heading: Heating zones
             icon: mdi:home-thermometer
-          - type: grid
-            columns: 2
-            square: false
-            cards:
-              - type: vertical-stack
-                cards:
-                  - type: thermostat
-                    entity: climate.heating___ZONE_1_ID__
-                    name: __ZONE_1_NAME__
-                  - type: entities
-                    show_header_toggle: false
-                    entities:
-                      - entity: sensor.heating___ZONE_1_ID___control_reason
-                        name: Why
-                      - entity: sensor.heating___ZONE_1_ID___actuator
-                        name: Valve
-                      - entity: number.heating___ZONE_1_ID___hysteresis
-                        name: Hysteresis
-              - type: vertical-stack
-                cards:
-                  - type: thermostat
-                    entity: climate.heating___ZONE_2_ID__
-                    name: __ZONE_2_NAME__
-                  - type: entities
-                    show_header_toggle: false
-                    entities:
-                      - entity: sensor.heating___ZONE_2_ID___control_reason
-                        name: Why
-                      - entity: sensor.heating___ZONE_2_ID___actuator
-                        name: Valve
-                      - entity: number.heating___ZONE_2_ID___hysteresis
-                        name: Hysteresis
-              - type: vertical-stack
-                cards:
-                  - type: thermostat
-                    entity: climate.heating___ZONE_3_ID__
-                    name: __ZONE_3_NAME__
-                  - type: entities
-                    show_header_toggle: false
-                    entities:
-                      - entity: sensor.heating___ZONE_3_ID___control_reason
-                        name: Why
-                      - entity: sensor.heating___ZONE_3_ID___actuator
-                        name: Valve
-                      - entity: number.heating___ZONE_3_ID___hysteresis
-                        name: Hysteresis
-              - type: vertical-stack
-                cards:
-                  - type: thermostat
-                    entity: climate.heating___ZONE_4_ID__
-                    name: __ZONE_4_NAME__
-                  - type: entities
-                    show_header_toggle: false
-                    entities:
-                      - entity: sensor.heating___ZONE_4_ID___control_reason
-                        name: Why
-                      - entity: sensor.heating___ZONE_4_ID___actuator
-                        name: Valve
-                      - entity: number.heating___ZONE_4_ID___hysteresis
-                        name: Hysteresis
+__ZONE_ROOM_CARDS__
   # ----------------------------------------------------------------- History
   - title: History
     path: history
@@ -147,17 +86,10 @@ views:
             square: false
             cards:
               - type: history-graph
-                title: Room temperatures
+                title: Zone temperatures
                 hours_to_show: 48
                 entities:
-                  - entity: sensor.heating___ZONE_1_ID___temperature
-                    name: __ZONE_1_NAME__
-                  - entity: sensor.heating___ZONE_2_ID___temperature
-                    name: __ZONE_2_NAME__
-                  - entity: sensor.heating___ZONE_3_ID___temperature
-                    name: __ZONE_3_NAME__
-                  - entity: sensor.heating___ZONE_4_ID___temperature
-                    name: __ZONE_4_NAME__
+__ZONE_TEMPERATURE_ENTITIES__
               - type: history-graph
                 title: Outdoor temperature
                 hours_to_show: 48
@@ -166,80 +98,29 @@ views:
                     name: Now
                   - entity: sensor.heating_outdoor_average_temperature
                     name: 24 h average
+              - type: history-graph
+                title: Heating water
+                hours_to_show: 48
+                entities:
+                  - entity: sensor.heating_water_control_recommended_temperature
+                    name: Heatstack recommendation
+__WATER_TARGET_HISTORY_ENTITY__
           - type: history-graph
             title: When each zone was heating
             hours_to_show: 48
             entities:
-              - entity: binary_sensor.heating___ZONE_1_ID___heating_demand
-                name: __ZONE_1_NAME__
-              - entity: binary_sensor.heating___ZONE_2_ID___heating_demand
-                name: __ZONE_2_NAME__
-              - entity: binary_sensor.heating___ZONE_3_ID___heating_demand
-                name: __ZONE_3_NAME__
-              - entity: binary_sensor.heating___ZONE_4_ID___heating_demand
-                name: __ZONE_4_NAME__
+__ZONE_DEMAND_ENTITIES__
       - type: grid
         column_span: 2
         cards:
           - type: heading
-            heading: Per room (24 h)
+            heading: Per zone (24 h)
             icon: mdi:radiator
           - type: grid
             columns: 2
             square: false
             cards:
-              - type: history-graph
-                title: __ZONE_1_NAME__
-                hours_to_show: 24
-                show_names: true
-                entities:
-                  - entity: sensor.heating___ZONE_1_ID___temperature
-                    name: Temperature
-                  - entity: binary_sensor.heating___ZONE_1_ID___heating_demand
-                    name: Demand
-                  - entity: binary_sensor.heating___ZONE_1_ID___relay_state
-                    name: Relay
-                  - entity: sensor.heating___ZONE_1_ID___control_reason
-                    name: Reason
-              - type: history-graph
-                title: __ZONE_2_NAME__
-                hours_to_show: 24
-                show_names: true
-                entities:
-                  - entity: sensor.heating___ZONE_2_ID___temperature
-                    name: Temperature
-                  - entity: binary_sensor.heating___ZONE_2_ID___heating_demand
-                    name: Demand
-                  - entity: binary_sensor.heating___ZONE_2_ID___relay_state
-                    name: Relay
-                  - entity: sensor.heating___ZONE_2_ID___control_reason
-                    name: Reason
-              - type: history-graph
-                title: __ZONE_3_NAME__
-                hours_to_show: 24
-                show_names: true
-                entities:
-                  - entity: sensor.heating___ZONE_3_ID___temperature
-                    name: Temperature
-                  - entity: binary_sensor.heating___ZONE_3_ID___heating_demand
-                    name: Demand
-                  - entity: binary_sensor.heating___ZONE_3_ID___relay_state
-                    name: Relay
-                  - entity: sensor.heating___ZONE_3_ID___control_reason
-                    name: Reason
-              - type: history-graph
-                title: __ZONE_4_NAME__
-                hours_to_show: 24
-                show_names: true
-                entities:
-                  - entity: sensor.heating___ZONE_4_ID___temperature
-                    name: Temperature
-                  - entity: binary_sensor.heating___ZONE_4_ID___heating_demand
-                    name: Demand
-                  - entity: binary_sensor.heating___ZONE_4_ID___relay_state
-                    name: Relay
-                  - entity: sensor.heating___ZONE_4_ID___control_reason
-                    name: Reason
+__ZONE_HISTORY_CARDS__
   # ------------------------------------------------------ Diagnostics & setup
   - title: Diagnostics
     path: diagnostics
@@ -257,83 +138,4 @@ views:
             columns: 2
             square: false
             cards:
-              - type: entities
-                title: __ZONE_1_NAME__
-                show_header_toggle: false
-                entities:
-                  - entity: sensor.heating___ZONE_1_ID___status
-                    name: Status
-                  - entity: sensor.heating___ZONE_1_ID___control_reason
-                    name: Reason
-                  - entity: sensor.heating___ZONE_1_ID___relay_lock_remaining
-                    name: Relay lock remaining
-                  - entity: sensor.heating___ZONE_1_ID___sensor_age
-                    name: Sensor age
-                  - entity: binary_sensor.heating___ZONE_1_ID___relay_state
-                    name: Relay state
-                  - type: section
-                    label: Mapping
-                  - entity: select.heating___ZONE_1_ID___temperature_sensor
-                    name: Temperature sensor
-                  - entity: select.heating___ZONE_1_ID___relay
-                    name: Relay
-              - type: entities
-                title: __ZONE_2_NAME__
-                show_header_toggle: false
-                entities:
-                  - entity: sensor.heating___ZONE_2_ID___status
-                    name: Status
-                  - entity: sensor.heating___ZONE_2_ID___control_reason
-                    name: Reason
-                  - entity: sensor.heating___ZONE_2_ID___relay_lock_remaining
-                    name: Relay lock remaining
-                  - entity: sensor.heating___ZONE_2_ID___sensor_age
-                    name: Sensor age
-                  - entity: binary_sensor.heating___ZONE_2_ID___relay_state
-                    name: Relay state
-                  - type: section
-                    label: Mapping
-                  - entity: select.heating___ZONE_2_ID___temperature_sensor
-                    name: Temperature sensor
-                  - entity: select.heating___ZONE_2_ID___relay
-                    name: Relay
-              - type: entities
-                title: __ZONE_3_NAME__
-                show_header_toggle: false
-                entities:
-                  - entity: sensor.heating___ZONE_3_ID___status
-                    name: Status
-                  - entity: sensor.heating___ZONE_3_ID___control_reason
-                    name: Reason
-                  - entity: sensor.heating___ZONE_3_ID___relay_lock_remaining
-                    name: Relay lock remaining
-                  - entity: sensor.heating___ZONE_3_ID___sensor_age
-                    name: Sensor age
-                  - entity: binary_sensor.heating___ZONE_3_ID___relay_state
-                    name: Relay state
-                  - type: section
-                    label: Mapping
-                  - entity: select.heating___ZONE_3_ID___temperature_sensor
-                    name: Temperature sensor
-                  - entity: select.heating___ZONE_3_ID___relay
-                    name: Relay
-              - type: entities
-                title: __ZONE_4_NAME__
-                show_header_toggle: false
-                entities:
-                  - entity: sensor.heating___ZONE_4_ID___status
-                    name: Status
-                  - entity: sensor.heating___ZONE_4_ID___control_reason
-                    name: Reason
-                  - entity: sensor.heating___ZONE_4_ID___relay_lock_remaining
-                    name: Relay lock remaining
-                  - entity: sensor.heating___ZONE_4_ID___sensor_age
-                    name: Sensor age
-                  - entity: binary_sensor.heating___ZONE_4_ID___relay_state
-                    name: Relay state
-                  - type: section
-                    label: Mapping
-                  - entity: select.heating___ZONE_4_ID___temperature_sensor
-                    name: Temperature sensor
-                  - entity: select.heating___ZONE_4_ID___relay
-                    name: Relay
+__ZONE_DIAGNOSTIC_CARDS__

@@ -20,6 +20,12 @@ type Config struct {
 	Safety    Safety            `yaml:"safety"`
 	Bounds    TemperatureBounds `yaml:"bounds"`
 	Outdoor   Outdoor           `yaml:"outdoor"`
+	Water     WaterControl      `yaml:"heating_water"`
+	Dashboard Dashboard         `yaml:"dashboard"`
+}
+
+type Dashboard struct {
+	WaterTargetEntity string `yaml:"water_target_entity"`
 }
 
 type MQTT struct {
@@ -45,6 +51,8 @@ type Device struct {
 
 type Zone struct {
 	Name              string  `yaml:"name"`
+	Floor             string  `yaml:"floor"`
+	FloorOrder        int     `yaml:"floor_order"`
 	Sensor            string  `yaml:"sensor"`
 	Device            string  `yaml:"device"`
 	Relay             int     `yaml:"relay"`
@@ -115,6 +123,21 @@ type Compensation struct {
 	Reference float64 `yaml:"reference"`
 	Gain      float64 `yaml:"gain"`
 	MaxShift  float64 `yaml:"max_shift"`
+}
+
+// WaterControl computes a conservative heating-circuit supply temperature.
+// Home Assistant may apply the published recommendation to the boiler.
+type WaterControl struct {
+	Enabled               bool          `yaml:"enabled"`
+	MinTemperature        float64       `yaml:"min_temperature"`
+	MaxTemperature        float64       `yaml:"max_temperature"`
+	BaseTemperature       float64       `yaml:"base_temperature"`
+	OutdoorReference      float64       `yaml:"outdoor_reference"`
+	OutdoorSlope          float64       `yaml:"outdoor_slope"`
+	RoomErrorGain         float64       `yaml:"room_error_gain"`
+	DemandBoost           float64       `yaml:"demand_boost"`
+	ChangeThreshold       float64       `yaml:"change_threshold"`
+	MinimumChangeInterval time.Duration `yaml:"minimum_change_interval"`
 }
 
 var idPattern = regexp.MustCompile(`^[a-z0-9_]+$`)
@@ -200,6 +223,34 @@ func (c *Config) applyDefaults() {
 			o.Compensation.MaxShift = 0.5
 		}
 	}
+	w := &c.Water
+	if w.Enabled {
+		if w.MinTemperature == 0 {
+			w.MinTemperature = 25
+		}
+		if w.MaxTemperature == 0 {
+			w.MaxTemperature = 45
+		}
+		if w.BaseTemperature == 0 {
+			w.BaseTemperature = w.MinTemperature
+		}
+		if w.OutdoorReference == 0 {
+			w.OutdoorReference = 10
+		}
+		if w.OutdoorSlope == 0 {
+			w.OutdoorSlope = 0.5
+		}
+		if w.RoomErrorGain == 0 {
+			w.RoomErrorGain = 3
+		}
+		if w.DemandBoost == 0 {
+			w.DemandBoost = 2
+		}
+		if w.ChangeThreshold == 0 {
+			w.ChangeThreshold = 1
+		}
+		setDefault(&w.MinimumChangeInterval, 30*time.Minute)
+	}
 	for id, z := range c.Zones {
 		if z.Name == "" {
 			z.Name = id
@@ -243,11 +294,15 @@ func (c *Config) Validate() error {
 	if err := c.validateOutdoor(); err != nil {
 		return err
 	}
+	if err := c.validateWater(); err != nil {
+		return err
+	}
 	used := map[string]string{}
 	for id, z := range c.Zones {
 		if !idPattern.MatchString(id) {
 			return fmt.Errorf("zone %q: id must match %s", id, idPattern)
 		}
+
 		if _, ok := c.Sensors[z.Sensor]; !ok {
 			return fmt.Errorf("zone %q: unknown sensor %q", id, z.Sensor)
 		}
@@ -272,6 +327,22 @@ func (c *Config) Validate() error {
 		if z.TargetTemperature < c.Bounds.MinTarget || z.TargetTemperature > c.Bounds.MaxTarget {
 			return fmt.Errorf("zone %q: target_temperature outside bounds", id)
 		}
+	}
+	return nil
+}
+
+func (c *Config) validateWater() error {
+	w := c.Water
+	if !w.Enabled {
+		return nil
+	}
+	if w.MinTemperature <= 0 || w.MaxTemperature <= w.MinTemperature ||
+		w.BaseTemperature < w.MinTemperature || w.BaseTemperature > w.MaxTemperature {
+		return fmt.Errorf("heating_water: invalid temperature range")
+	}
+	if w.OutdoorSlope < 0 || w.RoomErrorGain < 0 || w.DemandBoost < 0 ||
+		w.ChangeThreshold <= 0 || w.MinimumChangeInterval <= 0 {
+		return fmt.Errorf("heating_water: gains and change interval must be positive")
 	}
 	return nil
 }

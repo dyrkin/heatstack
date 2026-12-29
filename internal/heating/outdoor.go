@@ -145,7 +145,7 @@ func (v outdoorView) season() string {
 
 var historyHeader = []string{
 	"time", "zone", "room_temp", "target", "hysteresis", "outdoor_temp", "outdoor_smooth",
-	"outdoor_avg", "demand", "relay", "reason", "lead",
+	"outdoor_avg", "recommended_water_temp", "demand", "relay", "reason", "lead",
 }
 
 func optFloat(v float64, ok bool) string {
@@ -177,7 +177,7 @@ func (c *Controller) historyRowsLocked(now time.Time, ov outdoorView) [][]string
 		rows = append(rows, []string{
 			now.UTC().Format(time.RFC3339), id, optFloat(temp, valid), formatFloat(z.target), formatFloat(z.hysteresis),
 			optFloat(ov.temp, ov.valid), optFloat(ov.smooth, ov.valid), optFloat(ov.daily, ov.hasAvg),
-			demand, z.reported.String(), reason, optFloat(ov.lead, ov.valid),
+			optFloat(c.waterTarget, c.cfg.Water.Enabled), demand, z.reported.String(), reason, optFloat(ov.lead, ov.valid),
 		})
 	}
 	return rows

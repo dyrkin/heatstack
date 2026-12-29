@@ -1,0 +1,24 @@
+Heatstack Calm:
+  primary-color: "#207f7a"
+  accent-color: "#c97145"
+  ha-card-border-radius: "18px"
+  ha-card-border-width: "1px"
+  modes:
+    light:
+      primary-background-color: "#f3f6f5"
+      secondary-background-color: "#edf2f0"
+      card-background-color: "#ffffff"
+      ha-card-background: "#ffffff"
+      ha-card-border-color: "#e1e9e6"
+      primary-text-color: "#223431"
+      secondary-text-color: "#607570"
+      ha-card-box-shadow: "0 6px 22px rgba(27, 55, 49, 0.06)"
+    dark:
+      primary-background-color: "#111b1a"
+      secondary-background-color: "#172321"
+      card-background-color: "#1d2b29"
+      ha-card-background: "#1d2b29"
+      ha-card-border-color: "#30423d"
+      primary-text-color: "#e2efea"
+      secondary-text-color: "#aec4bc"
+      ha-card-box-shadow: "0 6px 22px rgba(0, 0, 0, 0.20)"

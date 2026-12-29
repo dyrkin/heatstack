@@ -61,6 +61,7 @@ type zone struct {
 	desired      bool
 	targetChange bool // manual target changes bypass relay minimum times once
 	reason       string
+	decisionKey  string
 	lockUntil    time.Time
 	lastChange   time.Time
 	reported     relayState
@@ -94,11 +95,15 @@ type Controller struct {
 	roomAverages      map[string]average
 
 	// Outdoor temperature (only used when cfg.Outdoor.Sensor is set).
-	smooth      average
-	daily       average
-	summer      bool
-	outdoor     outdoorView
-	lastHistory time.Time
+	smooth            average
+	daily             average
+	summer            bool
+	outdoor           outdoorView
+	lastHistory       time.Time
+	waterTarget       float64
+	waterAt           time.Time
+	waterSeq          uint64
+	waterPublishedSeq uint64
 }
 
 type published struct {
@@ -659,6 +664,12 @@ func (c *Controller) Evaluate() {
 	c.pending = nil
 	ov := c.outdoorViewLocked(now)
 	c.outdoor = ov
+	water := recommendWaterTemperature(c.cfg.Water, c.zoneList(), ov)
+	if c.shouldPublishWater(water.temperature, now) {
+		c.waterTarget = water.temperature
+		c.waterAt = now
+		c.waterSeq++
+	}
 	for _, id := range c.order {
 		z := c.zones[id]
 		temp, valid := c.tempValid(z.sensor, now)
@@ -686,11 +697,15 @@ func (c *Controller) Evaluate() {
 			out = append(out, outbound{cmd.topic, cmd.payload, false})
 		}
 		z.reason, z.lockUntil = decisionReason(z, d, want, valid, ov.summer, now, c.cfg.Timing)
+		if event := c.decisionEventLocked(z, id, temp, valid, ov, now); event != nil {
+			out = append(out, outbound{c.zoneTopic(id, "decision"), string(event), true})
+		}
 	}
 	historyRows := c.historyRowsLocked(now, ov)
 	for _, p := range c.stateMessagesLocked(now) {
 		out = append(out, outbound{p[0], p[1], true})
 	}
+
 	c.mu.Unlock()
 
 	for _, o := range out {
@@ -701,6 +716,30 @@ func (c *Controller) Evaluate() {
 			c.log.Warn("write outdoor history", "err", err)
 		}
 	}
+}
+
+func (c *Controller) zoneList() []*zone {
+	zones := make([]*zone, 0, len(c.order))
+	for _, id := range c.order {
+		zones = append(zones, c.zones[id])
+	}
+	return zones
+}
+
+func (c *Controller) shouldPublishWater(next float64, now time.Time) bool {
+	if !c.cfg.Water.Enabled || next == 0 {
+		return false
+	}
+	if c.waterAt.IsZero() {
+		return true
+	}
+	delta := next - c.waterTarget
+	if math.Abs(delta) < c.cfg.Water.ChangeThreshold {
+		return false
+	}
+	// Raise heat quickly when a room needs recovery, but lower the boiler
+	// target slowly to avoid unnecessary ViCare API writes and cycling.
+	return delta > 0 || now.Sub(c.waterAt) >= c.cfg.Water.MinimumChangeInterval
 }
 
 func decisionReason(z *zone, d Decision, want bool, valid bool, summer bool, now time.Time, timing config.Timing) (string, time.Time) {

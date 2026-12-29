@@ -48,6 +48,25 @@ chosen for a zone.
 Both features fall back to plain thermostat behaviour whenever the outdoor
 reading is stale or implausible.
 
+## Heating-water recommendation
+
+With `heating_water.enabled`, heatstack calculates a conservative heating-circuit
+supply-temperature recommendation from outdoor temperature and the largest
+active room temperature error. It publishes the result to
+`heatstack/heating_water/recommended_temperature`; changes are rounded to 0.5°C
+and rate-limited by `minimum_change_interval` and `change_threshold`.
+
+Heatstack does not call the ViCare API. The
+`homeassistant/vicare_heating_water_automation.yaml` file is a disabled
+placeholder, not a working integration: a writable heating-circuit setpoint
+entity must first be identified. Any future integration should rate-limit
+requests to the ViCare API.
+
+Each zone also publishes a JSON decision event when its demand, reason, mode,
+relay state or target changes. The periodic CSV history includes the recommended
+water temperature, while Home Assistant exposes the latest decision as
+diagnostic attributes for dashboard inspection.
+
 ## Docker
 
 ```sh
@@ -73,7 +92,27 @@ Zone identifiers and display names belong in the gitignored
 `configs/config.yaml`. Generate the local dashboard from that config with
 `make build-dashboard`; paste the generated, gitignored
 `homeassistant/dashboard.generated.yaml` into Dashboard > Edit > Raw configuration editor.
-Only the generic dashboard template and example config are tracked.
+Set the optional `dashboard.water_target_entity` in the ignored runtime config
+to include a Home Assistant sensor for the circuit target.
+For a separate compact dashboard, run `make build-dashboard-overview`, create a
+new Home Assistant dashboard, and paste `homeassistant/dashboard.overview.generated.yaml`
+into its raw configuration editor. Each room section combines valve status,
+target and hysteresis controls with a 24-hour temperature chart. For its optional scoped
+theme, install `homeassistant/heatstack-calm.theme.yaml` in Home Assistant's
+configured themes directory and reload themes.
+Alternatively, it can be installed as a YAML-mode dashboard; update its YAML file
+from the generated output rather than editing it in the dashboard UI.
+For foldable floors, include the generated
+`homeassistant/dashboard.overview.helpers.generated.yaml` as Home Assistant's
+`input_boolean` configuration (merge its entries if `input_boolean` already
+exists), then reload input booleans. Turn the new helpers on once to initially
+show the rooms. Floor visibility is shared between users and does not change
+heating settings; Home Assistant restores the last visibility state on restart.
+An optional zone `floor` groups its cards in the generated dashboard; set the
+same `floor_order` on each zone of a floor to sort floors numerically (default
+0). Assign the zone and its temperature-sensor devices to matching Home
+Assistant areas to make them available by room and floor there. Only the generic
+dashboard template and example config are tracked.
 
 ## Tests
 

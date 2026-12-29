@@ -1,0 +1,53 @@
+# Separate compact dashboard. Generate with `make build-dashboard-overview`.
+title: Heating overview
+views:
+  - title: Overview
+    path: overview
+    icon: mdi:home-thermometer
+    type: sections
+    theme: Heatstack Calm
+    max_columns: 3
+    sections:
+      - type: grid
+        column_span: 3
+        cards:
+          - type: heading
+            heading: Home climate
+            icon: mdi:home-thermometer-outline
+            badges:
+              - type: entity
+                entity: sensor.heating_outdoor_temperature
+                name: Outside
+                icon: mdi:weather-partly-cloudy
+                state_content: [name, state]
+                tap_action:
+                  action: more-info
+__WATER_TARGET_BADGE__
+              - type: entity
+                entity: sensor.heating_water_control_recommended_temperature
+                name: Suggested water
+                icon: mdi:thermometer-check
+                state_content: [name, state]
+                tap_action:
+                  action: more-info
+          - type: markdown
+            show_empty: false
+            entity_id:
+__ZONE_SUMMARY_ENTITIES__
+            content: |-
+              {%- set zones = __ZONE_LIST__ -%}
+              {%- set ns = namespace(issues=[]) -%}
+              {%- for name, id in zones -%}
+                {%- set climate = 'climate.heating_' ~ id -%}
+                {%- set status = states('sensor.heating_' ~ id ~ '_status') -%}
+                {%- set relay = states('binary_sensor.heating_' ~ id ~ '_relay_state') -%}
+                {%- set demand = states('binary_sensor.heating_' ~ id ~ '_heating_demand') -%}
+                {%- set valve = states('sensor.heating_' ~ id ~ '_actuator') -%}
+                {%- if status != 'ok' or states(climate) in ['unknown', 'unavailable'] or relay not in ['on', 'off'] or demand not in ['on', 'off'] or valve not in ['open', 'opening', 'closed', 'closing'] -%}
+                  {%- set ns.issues = ns.issues + [name ~ ': ' ~ (status | replace('_', ' ') if status != 'ok' else 'activity unavailable')] -%}
+                {%- endif -%}
+              {%- endfor -%}
+              {%- if ns.issues -%}
+              <ha-alert alert-type="warning">Needs attention: {{ ns.issues | join('; ') }}</ha-alert>
+              {%- endif -%}
+__ZONE_OVERVIEW_SECTIONS__

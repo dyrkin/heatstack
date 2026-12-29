@@ -9,6 +9,59 @@ import (
 	"time"
 )
 
+type decisionEvent struct {
+	Sequence       uint64   `json:"sequence"`
+	Time           string   `json:"time"`
+	Temperature    *float64 `json:"temperature,omitempty"`
+	Target         float64  `json:"target"`
+	Hysteresis     float64  `json:"hysteresis"`
+	Outdoor        *float64 `json:"outdoor_temperature,omitempty"`
+	OutdoorAverage *float64 `json:"outdoor_average,omitempty"`
+	WaterTarget    *float64 `json:"recommended_water_temperature,omitempty"`
+	Demand         bool     `json:"demand"`
+	Relay          string   `json:"relay"`
+	Reason         string   `json:"reason"`
+	Lead           float64  `json:"outdoor_lead"`
+	LockRemaining  float64  `json:"lock_remaining_minutes"`
+}
+
+func (c *Controller) decisionEventLocked(z *zone, id string, temp float64, valid bool, ov outdoorView, now time.Time) []byte {
+	reason := z.reason
+	if reason == "" {
+		reason = "idle"
+	}
+	fingerprint := fmt.Sprintf("%t|%s|%s|%s|%.1f", z.desired, reason, z.reported.String(), z.mode, z.target)
+	if z.decisionKey == fingerprint {
+		return nil
+	}
+	z.decisionKey = fingerprint
+	event := decisionEvent{
+		Sequence: c.waterSeq,
+		Time:     now.UTC().Format(time.RFC3339),
+		Target:   z.target, Hysteresis: z.hysteresis, Demand: z.desired,
+		Relay: z.reported.String(), Reason: reason, Lead: ov.lead,
+	}
+	if valid {
+		event.Temperature = &temp
+	}
+	if ov.valid {
+		event.Outdoor = &ov.temp
+		event.OutdoorAverage = &ov.daily
+	}
+	if c.waterTarget > 0 {
+		event.WaterTarget = &c.waterTarget
+	}
+	if !z.lockUntil.IsZero() && z.lockUntil.After(now) {
+		event.LockRemaining = z.lockUntil.Sub(now).Minutes()
+	}
+	raw, err := json.Marshal(event)
+	if err != nil {
+		c.log.Error("decision marshal", "zone", id, "err", err)
+		return nil
+	}
+	return raw
+}
+
 func sortStrings(s []string) { sort.Strings(s) }
 
 func formatFloat(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
@@ -93,6 +146,11 @@ func (c *Controller) stateMessagesLocked(now time.Time) [][2]string {
 			add(c.zoneTopic(id, "attributes"), c.zoneAttributes(c.outdoor))
 		}
 	}
+	if c.cfg.Water.Enabled && c.waterSeq != c.waterPublishedSeq {
+		add(c.waterTopic("recommended_temperature"), formatFloat(c.waterTarget))
+		add(c.waterTopic("sequence"), strconv.FormatUint(c.waterSeq, 10))
+		c.waterPublishedSeq = c.waterSeq
+	}
 	if c.outdoorConfigured() {
 		ov := c.outdoor
 		temp, avg, age := "None", "None", "unknown"
@@ -115,6 +173,10 @@ func (c *Controller) stateMessagesLocked(now time.Time) [][2]string {
 
 func (c *Controller) outdoorTopic(name string) string {
 	return c.cfg.MQTT.BaseTopic + "/outdoor/" + name
+}
+
+func (c *Controller) waterTopic(name string) string {
+	return c.cfg.MQTT.BaseTopic + "/heating_water/" + name
 }
 
 // zoneAttributes is the JSON attribute set shown on the zone's thermostat.
@@ -248,6 +310,13 @@ func (c *Controller) publishDiscovery() {
 				"unit_of_measurement": "min",
 				"entity_category":     "diagnostic",
 			}},
+			{"sensor", "_decision", map[string]any{
+				"name":                  "Last decision",
+				"state_topic":           c.zoneTopic(id, "decision"),
+				"value_template":        "{{ value_json.reason }}",
+				"json_attributes_topic": c.zoneTopic(id, "decision"),
+				"entity_category":       "diagnostic",
+			}},
 		}
 		if c.outdoorConfigured() {
 			entities[0].body["json_attributes_topic"] = c.zoneTopic(id, "attributes")
@@ -256,6 +325,9 @@ func (c *Controller) publishDiscovery() {
 	}
 	if c.outdoorConfigured() {
 		c.publishOutdoorDiscovery()
+	}
+	if c.cfg.Water.Enabled {
+		c.publishWaterDiscovery()
 	}
 }
 
@@ -289,6 +361,7 @@ func (c *Controller) publishOutdoorDiscovery() {
 		"manufacturer": "heatstack",
 		"model":        "Outdoor temperature",
 	}
+
 	avail := map[string]any{
 		"availability_topic":    c.StatusTopic(),
 		"payload_available":     "online",
@@ -325,4 +398,34 @@ func (c *Controller) publishOutdoorDiscovery() {
 		}})
 	}
 	c.publishEntities(uid, dev, avail, entities)
+}
+
+func (c *Controller) publishWaterDiscovery() {
+	uid := "heatstack_heating_water"
+	dev := map[string]any{
+		"identifiers":  []string{uid},
+		"name":         "Heating water control",
+		"manufacturer": "heatstack",
+		"model":        "Heating water recommendation",
+	}
+	avail := map[string]any{
+		"availability_topic":    c.StatusTopic(),
+		"payload_available":     "online",
+		"payload_not_available": "offline",
+	}
+	c.publishEntities(uid, dev, avail, []entity{
+		{"sensor", "_recommended_temperature", map[string]any{
+			"name":                "Recommended temperature",
+			"state_topic":         c.waterTopic("recommended_temperature"),
+			"device_class":        "temperature",
+			"state_class":         "measurement",
+			"unit_of_measurement": "°C",
+			"entity_category":     "diagnostic",
+		}},
+		{"sensor", "_sequence", map[string]any{
+			"name":            "Recommendation sequence",
+			"state_topic":     c.waterTopic("sequence"),
+			"entity_category": "diagnostic",
+		}},
+	})
 }

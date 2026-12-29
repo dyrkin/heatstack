@@ -6,6 +6,10 @@ mqtt:
 
 state_path: "/data/state.json"   # use a local path when not running in Docker
 
+# Optional Home Assistant sensor to show alongside the water recommendation.
+dashboard:
+  water_target_entity: ""
+
 # Zigbee2MQTT devices. Enable `advanced.last_seen: ISO_8601` in Zigbee2MQTT so
 # freshness survives controller restarts.
 sensors:
@@ -29,6 +33,8 @@ devices:
 # Relay numbers are defaults/guesses; each zone's sensor and relay can be
 # changed later from Home Assistant (stored in state_path).
 zones:
+  # Optional `floor` labels group dashboard cards; `floor_order` sorts floors
+  # numerically (default 0, use the same value for every zone on a floor).
   room_1:
     name: "Room 1"
     sensor: room_1
@@ -81,6 +87,21 @@ outdoor:
     reference: 10
     gain: 0.03
     max_shift: 0.5
+
+# Recommended heating-circuit supply temperature. Heatstack publishes this
+# recommendation; Home Assistant may apply it to the ViCare heating circuit.
+# Changes are deliberately rate-limited to protect the Viessmann API.
+heating_water:
+  enabled: false
+  min_temperature: 25
+  max_temperature: 45
+  base_temperature: 25
+  outdoor_reference: 10
+  outdoor_slope: 0.5
+  room_error_gain: 3
+  demand_boost: 2
+  change_threshold: 1
+  minimum_change_interval: 30m
 
 timing:
   sensor_timeout: 4h

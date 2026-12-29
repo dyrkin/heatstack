@@ -33,6 +33,8 @@ bin/
 *.iml
 .local-info.md
 homeassistant/dashboard.generated.yaml
+homeassistant/dashboard.overview.generated.yaml
+homeassistant/dashboard.overview.helpers.generated.yaml
 configs/config.yaml
 state.json
 .env
