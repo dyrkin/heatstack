@@ -28,6 +28,13 @@ type overviewCard struct {
 	Color         string
 	EntityID      []string `yaml:"entity_id"`
 	Name          string
+	Title         string
+	HoursToShow   int    `yaml:"hours_to_show"`
+	LabelPosition string `yaml:"label_position"`
+	Entities      []struct {
+		Entity string
+		Name   string
+	}
 	Content       string
 	ShowEmpty     *bool                   `yaml:"show_empty"`
 	HideState     bool                    `yaml:"hide_state"`
@@ -45,10 +52,14 @@ type overviewCard struct {
 }
 
 type overviewBadge struct {
-	Entity     string
-	Icon       string
-	Color      string
-	Visibility []overviewCondition
+	Type         string
+	Text         string
+	Entity       string
+	Icon         string
+	Color        string
+	ShowState    *bool    `yaml:"show_state"`
+	StateContent []string `yaml:"state_content"`
+	Visibility   []overviewCondition
 }
 
 func TestOverviewDashboard(t *testing.T) {
@@ -93,8 +104,33 @@ func TestOverviewDashboard(t *testing.T) {
 		}
 	}
 	overview := document.Views[0].Sections
-	if len(overview) != 6 {
+	if len(overview) != 7 {
 		t.Fatalf("unexpected floor grouping: %+v", overview)
+	}
+	history := overview[6]
+	if history.ColumnSpan != 3 || len(history.Cards) != 2 {
+		t.Fatalf("missing full-width heating history: %+v", history)
+	}
+	header := history.Cards[0]
+	if header.Type != "heading" || header.Heading != "Heating activity" ||
+		header.GridOptions.Columns != "full" || len(header.Badges) != 1 ||
+		header.Badges[0].Text != "Last 24 hours" {
+		t.Fatalf("unexpected heating history header: %+v", header)
+	}
+	chart := history.Cards[1]
+	if chart.Type != "history-graph" || chart.HoursToShow != 24 || chart.GridOptions.Columns != "full" ||
+		chart.LabelPosition != "side" || len(chart.Entities) != 3 {
+		t.Fatalf("unexpected heating history chart: %+v", chart)
+	}
+	for i, room := range []struct{ entity, name string }{
+		{"room_b", "Room B"},
+		{"room_c", "Room C"},
+		{"room_a", "Room A"},
+	} {
+		if chart.Entities[i].Entity != "binary_sensor.heating_"+room.entity+"_heating_demand" ||
+			chart.Entities[i].Name != room.name {
+			t.Errorf("unexpected heating history entity: %+v", chart.Entities[i])
+		}
 	}
 	summary := overview[0].Cards[1]
 	for _, entity := range []string{
@@ -196,9 +232,9 @@ func TestOverviewDashboard(t *testing.T) {
 	for _, test := range []struct {
 		valve, mode, label, icon, color string
 	}{
-		{"open", "heat", "Valve open", "mdi:radiator", "deep-orange"},
+		{"open", "heat", "", "mdi:radiator", "deep-orange"},
 		{"opening", "heat", "Valve opening", "mdi:radiator", "amber"},
-		{"closed", "heat", "Valve closed", "mdi:radiator-off", "blue"},
+		{"closed", "heat", "", "mdi:radiator-off", "blue"},
 		{"closing", "heat", "Valve closing", "mdi:radiator-off", "blue"},
 		{"unknown", "heat", "Valve unknown", "mdi:help-circle-outline", "grey"},
 		{"unavailable", "heat", "Valve unknown", "mdi:help-circle-outline", "grey"},
@@ -214,7 +250,10 @@ func TestOverviewDashboard(t *testing.T) {
 				visible = append(visible, card)
 			}
 		}
-		want := "Room B - " + test.label
+		want := "Room B"
+		if test.label != "" {
+			want += " - " + test.label
+		}
 		if len(visible) != 1 || visible[0].Name != want ||
 			visible[0].Icon != test.icon || visible[0].Color != test.color {
 			t.Errorf("states %+v: visible cards = %+v, want %s with %s/%s", states, visible, want, test.icon, test.color)
@@ -235,6 +274,13 @@ func TestOverviewDashboard(t *testing.T) {
 			for _, badge := range badges {
 				if conditionsMatch(badge.Visibility, states) {
 					badgeCount++
+					if valve == "open" || valve == "closed" {
+						if badge.ShowState == nil || *badge.ShowState || len(badge.StateContent) != 0 {
+							t.Errorf("valve %s badge should show only its icon: %+v", valve, badge)
+						}
+					} else if len(badge.StateContent) != 2 || badge.StateContent[0] != "name" || badge.StateContent[1] != "state" {
+						t.Errorf("valve %s badge should retain its label and state: %+v", valve, badge)
+					}
 					if valve == "open" && badge.Color != "deep-orange" ||
 						valve == "closed" && badge.Color != "blue" {
 						t.Errorf("valve %s has wrong status badge: %+v", valve, badge)
@@ -245,6 +291,25 @@ func TestOverviewDashboard(t *testing.T) {
 				t.Errorf("states %+v: %d cards and %d valve badges visible, want one each", states, cardCount, badgeCount)
 			}
 		}
+	}
+}
+
+func TestOverviewHeatingHistorySplitsLargeZoneLists(t *testing.T) {
+	zones := make([]dashboardZone, 9)
+	for i := range zones {
+		zones[i] = dashboardZone{Entity: string(rune('a' + i)), Name: "Room"}
+	}
+	var cards []overviewCard
+	if err := yaml.Unmarshal([]byte(renderOverviewHeatingHistory(zones)), &cards); err != nil {
+		t.Fatal(err)
+	}
+	if len(cards) != 2 || len(cards[0].Entities) != 8 || len(cards[1].Entities) != 1 {
+		t.Fatalf("heating history did not split all zones: %+v", cards)
+	}
+	if cards[0].Title != "Heating demand (1/2)" ||
+		cards[1].Title != "Heating demand (2/2)" ||
+		cards[1].Entities[0].Entity != "binary_sensor.heating_i_heating_demand" {
+		t.Errorf("unexpected heating history charts: %+v", cards)
 	}
 }
 

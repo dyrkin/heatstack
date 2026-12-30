@@ -52,6 +52,29 @@ __ZONE_DIAGNOSTIC_CARDS__
 	}
 }
 
+func TestDashboardNameChangesDisplayWithoutChangingEntityID(t *testing.T) {
+	cfg := &config.Config{Zones: map[string]config.Zone{
+		"living_room": {
+			Name:          "Living room",
+			DashboardName: "Living room + kitchen",
+			Device:        "heater",
+			Relay:         1,
+		},
+	}}
+	zones, err := dashboardZones(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(zones) != 1 || zones[0].Name != "Living room + kitchen" || zones[0].Entity != "living_room" {
+		t.Fatalf("dashboard name should change only the display label: %+v", zones)
+	}
+	history := renderOverviewHeatingHistory(zones)
+	if !strings.Contains(history, `entity: binary_sensor.heating_living_room_heating_demand`) ||
+		!strings.Contains(history, `name: "Living room + kitchen"`) {
+		t.Fatalf("heating history did not use the display name and stable entity ID:\n%s", history)
+	}
+}
+
 func TestRenderDashboardRequiresZones(t *testing.T) {
 	cfg := &config.Config{Zones: map[string]config.Zone{}}
 	if _, err := renderDashboard("__ZONE_MAP__", cfg); err == nil || !strings.Contains(err.Error(), "at least one zone") {

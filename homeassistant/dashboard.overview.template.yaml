@@ -51,3 +51,17 @@ __ZONE_SUMMARY_ENTITIES__
               <ha-alert alert-type="warning">Needs attention: {{ ns.issues | join('; ') }}</ha-alert>
               {%- endif -%}
 __ZONE_OVERVIEW_SECTIONS__
+      - type: grid
+        column_span: 3
+        cards:
+          - type: heading
+            heading: Heating activity
+            icon: mdi:chart-timeline-variant
+            grid_options:
+              columns: full
+            badges:
+              - type: button
+                icon: mdi:clock-outline
+                text: Last 24 hours
+                color: teal
+__ZONE_HEATING_HISTORY__

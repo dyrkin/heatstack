@@ -51,6 +51,7 @@ type Device struct {
 
 type Zone struct {
 	Name              string  `yaml:"name"`
+	DashboardName     string  `yaml:"dashboard_name"`
 	Floor             string  `yaml:"floor"`
 	FloorOrder        int     `yaml:"floor_order"`
 	Sensor            string  `yaml:"sensor"`

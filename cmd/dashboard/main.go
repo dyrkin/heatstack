@@ -153,8 +153,12 @@ func dashboardZones(cfg *config.Config) ([]dashboardZone, error) {
 			return nil, fmt.Errorf("floor %q has inconsistent floor_order values", zone.Floor)
 		}
 		floorOrders[zone.Floor] = zone.FloorOrder
+		name := zone.DashboardName
+		if name == "" {
+			name = zone.Name
+		}
 		zones = append(zones, dashboardZone{
-			ID: id, Name: zone.Name, Entity: dashboardEntitySuffix(zone.Name),
+			ID: id, Name: name, Entity: dashboardEntitySuffix(zone.Name),
 			Floor: zone.Floor, FloorOrder: zone.FloorOrder, Device: zone.Device, Relay: zone.Relay,
 		})
 	}

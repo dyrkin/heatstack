@@ -39,6 +39,7 @@ func renderOverviewDashboard(template string, cfg *config.Config) (string, error
 		"__ZONE_LIST__":              "[" + strings.Join(entries, ", ") + "]",
 		"__ZONE_SUMMARY_ENTITIES__":  entities.String(),
 		"__ZONE_OVERVIEW_SECTIONS__": renderOverviewSections(zones),
+		"__ZONE_HEATING_HISTORY__":   renderOverviewHeatingHistory(zones),
 		"__WATER_TARGET_BADGE__":     waterBadge,
 	}
 	for token, value := range replacements {
@@ -51,6 +52,31 @@ func renderOverviewDashboard(template string, cfg *config.Config) (string, error
 		return "", fmt.Errorf("dashboard template contains an unresolved zone token")
 	}
 	return template, nil
+}
+
+func renderOverviewHeatingHistory(zones []dashboardZone) string {
+	const maxEntities = 8
+	var out strings.Builder
+	charts := (len(zones) + maxEntities - 1) / maxEntities
+	for i := 0; i < len(zones); i += maxEntities {
+		end := min(i+maxEntities, len(zones))
+		title := "Heating demand"
+		if charts > 1 {
+			title += fmt.Sprintf(" (%d/%d)", i/maxEntities+1, charts)
+		}
+		fmt.Fprintf(&out, `          - type: history-graph
+            title: %s
+            hours_to_show: 24
+            label_position: side
+            grid_options:
+              columns: full
+            entities:
+`, strconv.Quote(title))
+		for _, zone := range zones[i:end] {
+			fmt.Fprintf(&out, "              - entity: binary_sensor.heating_%s_heating_demand\n                name: %s\n", zone.Entity, strconv.Quote(zone.Name))
+		}
+	}
+	return out.String()
 }
 
 func forEachFloor(zones []dashboardZone, render func(string, []dashboardZone)) {
@@ -88,9 +114,9 @@ type valveAppearance struct {
 }
 
 var valveAppearances = []valveAppearance{
-	{"Valve open", "mdi:radiator", "deep-orange", `state: "open"`},
+	{"", "mdi:radiator", "deep-orange", `state: "open"`},
 	{"Valve opening", "mdi:radiator", "amber", `state: "opening"`},
-	{"Valve closed", "mdi:radiator-off", "blue", `state: "closed"`},
+	{"", "mdi:radiator-off", "blue", `state: "closed"`},
 	{"Valve closing", "mdi:radiator-off", "blue", `state: "closing"`},
 	{"Valve unknown", "mdi:help-circle-outline", "grey", `state_not: ["open", "opening", "closed", "closing"]`},
 }
@@ -141,19 +167,23 @@ func renderOverviewSections(zones []dashboardZone) string {
 			valve := "sensor.heating_" + zone.Entity + "_actuator"
 			climate := "climate.heating_" + zone.Entity
 			for _, appearance := range valveAppearances {
+				stateContent := "state_content: [name, state]"
+				if appearance.label == "" {
+					stateContent = "show_state: false"
+				}
 				fmt.Fprintf(&out, `              - type: entity
                 entity: %s
                 name: Valve
                 icon: %s
                 color: %s
-                state_content: [name, state]
+                %s
                 tap_action:
                   action: more-info
                 visibility:
                   - condition: state
                     entity: %s
                     %s
-`, valve, appearance.icon, appearance.color, valve, appearance.condition)
+`, valve, appearance.icon, appearance.color, stateContent, valve, appearance.condition)
 			}
 			fmt.Fprintf(&out, `              - type: entity
                 entity: sensor.heating_%s_control_reason
@@ -216,6 +246,10 @@ func renderOverviewSections(zones []dashboardZone) string {
 }
 
 func renderRoomTile(out *strings.Builder, zone dashboardZone, activity, icon, color, visibility string) {
+	name := zone.Name
+	if activity != "" {
+		name += " - " + activity
+	}
 	fmt.Fprintf(out, `          - type: tile
             entity: climate.heating_%s
             name: %s
@@ -234,5 +268,5 @@ func renderRoomTile(out *strings.Builder, zone dashboardZone, activity, icon, co
               columns: 12
               rows: auto
             visibility:
-%s`, zone.Entity, strconv.Quote(zone.Name+" - "+activity), icon, color, visibility)
+%s`, zone.Entity, strconv.Quote(name), icon, color, visibility)
 }
