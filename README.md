@@ -7,10 +7,9 @@ Home Assistant UI through MQTT Discovery. See `plan.md` for the design.
 
 This setup uses:
 
-- Thermal actuators: **Siłownik termoelektryczny 30X1,5 STT-230/2 M do
-  rozdzielacza Tech**
-- Four-channel relay: **SONOFF 4CH PRO R3 INTELIGENTNY PRZEKAŹNIK WŁĄCZNIK WIFI
-  + RF 4- KANAŁOWY**, flashed with Tasmota firmware
+- Thermoelectric valve actuator: **Tech STT-230/2 M**, M30 × 1.5, 230 V
+- Four-channel Wi-Fi/RF relay: **SONOFF 4CH PRO R3**, flashed with Tasmota
+  firmware
 - Temperature sensors: **SONOFF SNZB-02D**, paired through Zigbee2MQTT
 
 Mains-powered relay and actuator wiring should be installed by a qualified
