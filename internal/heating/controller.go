@@ -738,7 +738,7 @@ func (c *Controller) shouldPublishWater(next float64, now time.Time) bool {
 		return false
 	}
 	// Raise heat quickly when a room needs recovery, but lower the boiler
-	// target slowly to avoid unnecessary ViCare API writes and cycling.
+	// target slowly to avoid unnecessary setpoint changes and cycling.
 	return delta > 0 || now.Sub(c.waterAt) >= c.cfg.Water.MinimumChangeInterval
 }
 

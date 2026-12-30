@@ -111,14 +111,14 @@ func renderDashboard(template string, cfg *config.Config) (string, error) {
 	if strings.Contains(template, "__WATER_TARGET_ENTITY__") {
 		entity := ""
 		if waterTarget != "" {
-			entity = fmt.Sprintf("              - entity: %s\n                name: ViCare circuit target\n", waterTarget)
+			entity = fmt.Sprintf("              - entity: %s\n                name: Heating circuit target\n", waterTarget)
 		}
 		template = strings.ReplaceAll(template, "__WATER_TARGET_ENTITY__", entity)
 	}
 	if strings.Contains(template, "__WATER_TARGET_HISTORY_ENTITY__") {
 		entity := ""
 		if waterTarget != "" {
-			entity = fmt.Sprintf("                  - entity: %s\n                    name: ViCare circuit target\n", waterTarget)
+			entity = fmt.Sprintf("                  - entity: %s\n                    name: Heating circuit target\n", waterTarget)
 		}
 		template = strings.ReplaceAll(template, "__WATER_TARGET_HISTORY_ENTITY__", entity)
 	}

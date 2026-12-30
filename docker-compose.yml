@@ -1,7 +1,7 @@
 services:
   heatstack:
     build: .
-    image: heatstack:latest
+    image: ghcr.io/dyrkin/heatstack:latest
     restart: unless-stopped
     environment:
       MQTT_USER: ${MQTT_USER}

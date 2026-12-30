@@ -3,6 +3,52 @@
 Go heating controller: Zigbee2MQTT temperatures in, Tasmota relays out,
 Home Assistant UI through MQTT Discovery. See `plan.md` for the design.
 
+## Hardware
+
+This setup uses:
+
+- Thermal actuators: **Siłownik termoelektryczny 30X1,5 STT-230/2 M do
+  rozdzielacza Tech**
+- Four-channel relay: **SONOFF 4CH PRO R3 INTELIGENTNY PRZEKAŹNIK WŁĄCZNIK WIFI
+  + RF 4- KANAŁOWY**, flashed with Tasmota firmware
+- Temperature sensors: **SONOFF SNZB-02D**, paired through Zigbee2MQTT
+
+Mains-powered relay and actuator wiring should be installed by a qualified
+electrician.
+
+## Quick setup
+
+1. Set up Home Assistant with an MQTT broker and Zigbee2MQTT. Make sure
+   heatstack, Tasmota and Home Assistant can all reach the broker.
+2. Flash the SONOFF 4CH PRO R3 with Tasmota, configure its MQTT connection and
+   set its Tasmota `Topic`. See [Tasmota setup](#tasmota-setup-sonoff-4ch-pro-r3).
+3. Pair each SONOFF SNZB-02D with Zigbee2MQTT and note its MQTT topic.
+4. Copy `configs/config.example.yaml` to `configs/config.yaml`. Set the broker
+   address, sensor topics, Tasmota device topic, and each zone's sensor,
+   device, relay channel, target temperature and hysteresis. Keep credentials
+   in environment variables or `.env`, not in a committed config file. For
+   example, put these names in `.env` and replace the placeholders:
+
+   ```dotenv
+   MQTT_USER=your_mqtt_user
+   MQTT_PASSWORD=your_mqtt_password
+   ```
+5. To check the setup without switching relays, temporarily add
+   `command: ["-config", "/config/config.yaml", "-dry-run"]` under `heatstack`
+   in `docker-compose.yml`. Start and inspect logs:
+
+   ```sh
+   docker compose up -d --build
+   docker compose logs -f heatstack
+   ```
+
+   Remove `-dry-run` from the command and restart the service once the MQTT
+   topics and relay mapping are verified:
+
+   ```sh
+   docker compose up -d --build heatstack
+   ```
+
 ## Run
 
 ```sh
@@ -56,11 +102,20 @@ active room temperature error. It publishes the result to
 `heatstack/heating_water/recommended_temperature`; changes are rounded to 0.5°C
 and rate-limited by `minimum_change_interval` and `change_threshold`.
 
-Heatstack does not call the ViCare API. The
-`homeassistant/vicare_heating_water_automation.yaml` file is a disabled
-placeholder, not a working integration: a writable heating-circuit setpoint
-entity must first be identified. Any future integration should rate-limit
-requests to the ViCare API.
+Heatstack does not connect to a boiler integration. The MQTT recommendation is
+the integration-neutral boundary: Home Assistant can consume it with any boiler
+integration that exposes a writable setpoint. The disabled
+`homeassistant/heating_water_automation.example.yaml` is a starting point for
+an entity exposed as `number`; adapt the target and action to your integration:
+
+- `number.set_value` uses `value`.
+- `climate.set_temperature` and `water_heater.set_temperature` use
+  `temperature`.
+
+Only use an entity that controls the boiler's heating-circuit setpoint, not a
+room thermostat target. Verify its supported range and behavior before enabling
+the automation. `heating_water.enabled` publishes recommendations; it does not
+change the boiler setpoint by itself.
 
 Each zone also publishes a JSON decision event when its demand, reason, mode,
 relay state or target changes. The periodic CSV history includes the recommended
@@ -69,15 +124,28 @@ diagnostic attributes for dashboard inspection.
 
 ## Docker
 
+The image is built and published to
+[`ghcr.io/dyrkin/heatstack`](https://github.com/dyrkin/heatstack/pkgs/container/heatstack)
+by GitHub Actions on pushes to `main` and version tags (`v*`). Pull requests run
+tests and build the image without publishing it. Since this repository is
+public, GitHub-hosted standard runners are free; GitHub currently also provides
+container image storage and bandwidth at no charge ([Actions billing](https://docs.github.com/billing/concepts/product-billing/github-actions),
+[Packages billing](https://docs.github.com/billing/concepts/product-billing/github-packages)).
+After the first publish, set the package visibility to **Public** in GitHub
+Packages if anonymous pulls are needed.
+
+To deploy the image built by Actions:
+
 ```sh
-cp configs/config.example.yaml configs/config.yaml
-echo 'MQTT_USER=...' > .env && echo 'MQTT_PASSWORD=...' >> .env
-docker compose up -d --build
-docker compose logs -f heatstack
+docker compose pull heatstack
+docker compose up -d --no-build heatstack
 ```
 
+For a local source build instead, use `docker compose up -d --build`.
+
 The image is a static binary on distroless; state persists in the `heatstack-data`
-volume. Use `command: [..., "-dry-run"]` in the compose file for a log-only first run.
+volume. Use `command: ["-config", "/config/config.yaml", "-dry-run"]` in the
+compose file for a log-only first run.
 
 ## Home Assistant
 
@@ -92,6 +160,8 @@ Zone identifiers and display names belong in the gitignored
 `configs/config.yaml`. Generate the local dashboard from that config with
 `make build-dashboard`; paste the generated, gitignored
 `homeassistant/dashboard.generated.yaml` into Dashboard > Edit > Raw configuration editor.
+An optional `dashboard_name` changes the displayed zone label without changing
+the Home Assistant entity IDs derived from `name`.
 Set the optional `dashboard.water_target_entity` in the ignored runtime config
 to include a Home Assistant sensor for the circuit target.
 For a separate compact dashboard, run `make build-dashboard-overview`, create a
@@ -111,8 +181,9 @@ heating settings; Home Assistant restores the last visibility state on restart.
 An optional zone `floor` groups its cards in the generated dashboard; set the
 same `floor_order` on each zone of a floor to sort floors numerically (default
 0). Assign the zone and its temperature-sensor devices to matching Home
-Assistant areas to make them available by room and floor there. Only the generic
-dashboard template and example config are tracked.
+Assistant areas to make them available by room and floor there. Generated
+dashboard and helper YAML plus `configs/config.yaml` are gitignored; templates
+and example configs are tracked.
 
 ## Tests
 
@@ -136,7 +207,7 @@ go test ./e2e/ -v -count=1
 At least two relays are needed (three to also test relay remapping). Sensors
 are always simulated. Relays are switched off at the end.
 
-## Tasmota setup (Sonoff, console or `cm?cmnd=`)
+## Tasmota setup (SONOFF 4CH PRO R3)
 
 ```text
 Topic heating_device
@@ -156,5 +227,5 @@ desired state is reapplied.
 
 ## Adding hardware
 
-Add a `devices:` entry for a new Sonoff, a `sensors:` entry for a new
+Add a `devices:` entry for a new Tasmota relay, a `sensors:` entry for a new
 Zigbee2MQTT sensor, and a `zones:` entry referencing them. No code changes.

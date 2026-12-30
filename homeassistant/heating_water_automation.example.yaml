@@ -1,0 +1,19 @@
+# Template only: set the writable target entity and its service for your boiler
+# integration, then remove the disabled condition before enabling it.
+alias: Heatstack - apply heating-water recommendation
+description: Apply a heatstack recommendation through a Home Assistant boiler entity.
+mode: single
+triggers:
+  - trigger: mqtt
+    topic: heatstack/heating_water/recommended_temperature
+conditions:
+  - condition: template
+    value_template: "{{ false }}"
+  - condition: template
+    value_template: "{{ trigger.payload | is_number }}"
+actions:
+  - action: number.set_value
+    target:
+      entity_id: number.your_boiler_temperature_setpoint
+    data:
+      value: "{{ trigger.payload | float }}"

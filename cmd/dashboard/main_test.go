@@ -214,7 +214,10 @@ func TestDashboardOptionalWaterTarget(t *testing.T) {
 					want = test.count
 				}
 				if strings.Contains(generated, "__WATER_TARGET") ||
-					strings.Count(generated, "sensor.boiler_target") != want {
+					strings.Count(generated, "sensor.boiler_target") != want ||
+					strings.Contains(generated, "ViCare") ||
+					entity != "" && test.template == "dashboard.template.yaml" &&
+						strings.Count(generated, "name: Heating circuit target") != want {
 					t.Errorf("water target %q not rendered correctly", entity)
 				}
 			}

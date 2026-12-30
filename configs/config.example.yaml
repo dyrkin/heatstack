@@ -33,10 +33,12 @@ devices:
 # Relay numbers are defaults/guesses; each zone's sensor and relay can be
 # changed later from Home Assistant (stored in state_path).
 zones:
+  # Optional `dashboard_name` changes only the display label, not entity IDs.
   # Optional `floor` labels group dashboard cards; `floor_order` sorts floors
   # numerically (default 0, use the same value for every zone on a floor).
   room_1:
     name: "Room 1"
+    # dashboard_name: "Living room + kitchen"
     sensor: room_1
     device: sonoff_1
     relay: 1
@@ -89,8 +91,8 @@ outdoor:
     max_shift: 0.5
 
 # Recommended heating-circuit supply temperature. Heatstack publishes this
-# recommendation; Home Assistant may apply it to the ViCare heating circuit.
-# Changes are deliberately rate-limited to protect the Viessmann API.
+# recommendation; Home Assistant may apply it through any integration that
+# exposes a writable boiler setpoint. Changes are deliberately rate-limited.
 heating_water:
   enabled: false
   min_temperature: 25
