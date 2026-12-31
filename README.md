@@ -6,6 +6,10 @@ Heatstack turns MQTT temperature readings into relay commands for thermal valve
 actuators. Home Assistant discovers each room as a thermostat, so you can set
 targets and inspect heating status in the UI you already use.
 
+Licensed under the [MIT License](LICENSE).
+
+![Home Assistant dashboard showing room thermostats and temperature history](assets/home-assistant-dashboard.png)
+
 It is a DIY controller for hydronic heating zones, not a complete boiler
 controller or a plug-and-play thermostat kit.
 
