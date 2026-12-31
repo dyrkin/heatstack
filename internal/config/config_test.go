@@ -63,6 +63,34 @@ func TestOutdoorValidation(t *testing.T) {
 
 }
 
+func TestNegativeTimingValuesRejected(t *testing.T) {
+	fields := []string{
+		"sensor_timeout",
+		"actuator_opening_delay",
+		"actuator_closing_delay",
+		"minimum_relay_on_time",
+		"minimum_relay_off_time",
+		"turn_on_stagger",
+		"relay_retry",
+		"relay_state_timeout",
+	}
+	for _, field := range fields {
+		t.Run(field, func(t *testing.T) {
+			extra := "timing:\n  " + field + ": -1s\n"
+			if _, err := load(t, extra); err == nil || !strings.Contains(err.Error(), "timing."+field) {
+				t.Fatalf("got %v, want negative timing error for %s", err, field)
+			}
+		})
+	}
+}
+
+func TestNegativeRelayKeepaliveRejected(t *testing.T) {
+	if _, err := load(t, "safety:\n  relay_keepalive: -1s\n"); err == nil ||
+		!strings.Contains(err.Error(), "safety.relay_keepalive") {
+		t.Fatalf("got %v, want negative relay_keepalive error", err)
+	}
+}
+
 func TestWaterDefaults(t *testing.T) {
 	cfg, err := load(t, `
 heating_water:

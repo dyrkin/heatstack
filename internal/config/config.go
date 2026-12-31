@@ -276,6 +276,23 @@ func (c *Config) Validate() error {
 	if len(c.Zones) == 0 {
 		return fmt.Errorf("at least one zone is required")
 	}
+	for _, timing := range []struct {
+		name  string
+		value time.Duration
+	}{
+		{"sensor_timeout", c.Timing.SensorTimeout},
+		{"actuator_opening_delay", c.Timing.ActuatorOpeningDelay},
+		{"actuator_closing_delay", c.Timing.ActuatorClosingDelay},
+		{"minimum_relay_on_time", c.Timing.MinRelayOnTime},
+		{"minimum_relay_off_time", c.Timing.MinRelayOffTime},
+		{"turn_on_stagger", c.Timing.TurnOnStagger},
+		{"relay_retry", c.Timing.RelayRetry},
+		{"relay_state_timeout", c.Timing.RelayStateTimeout},
+	} {
+		if timing.value < 0 {
+			return fmt.Errorf("timing.%s must not be negative", timing.name)
+		}
+	}
 	for id, s := range c.Sensors {
 		if !idPattern.MatchString(id) || s.Topic == "" {
 			return fmt.Errorf("sensor %q: invalid id or empty topic", id)
@@ -285,6 +302,9 @@ func (c *Config) Validate() error {
 		if !idPattern.MatchString(id) || d.Topic == "" || d.Channels < 1 {
 			return fmt.Errorf("device %q: invalid id, topic or channels", id)
 		}
+	}
+	if c.Safety.RelayKeepalive < 0 {
+		return fmt.Errorf("safety.relay_keepalive must not be negative")
 	}
 	if p := c.Safety.FailsafePulse; p != 0 && p <= c.Safety.RelayKeepalive {
 		return fmt.Errorf("safety.failsafe_pulse must exceed relay_keepalive")
