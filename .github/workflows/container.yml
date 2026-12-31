@@ -55,3 +55,37 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs:
+      - test
+      - build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Create GitHub release
+        run: |
+          tag="$GITHUB_REF_NAME"
+          tag_object="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" \
+            --jq '.object | select(.type == "tag") | .sha')"
+          if [ -z "$tag_object" ]; then
+            echo "Use an annotated version tag with a short release message" >&2
+            exit 1
+          fi
+          notes="$(gh api "repos/$GH_REPO/git/tags/$tag_object" --jq .message)"
+          if [ -z "$notes" ]; then
+            echo "Annotated tag $tag has no release message" >&2
+            exit 1
+          fi
+          {
+            printf '%s\n\n## Container image\n\n`ghcr.io/%s:%s`\n' "$notes" "$GH_REPO" "$tag"
+          } > "$RUNNER_TEMP/release-notes.md"
+          gh release create "$tag" \
+            --verify-tag \
+            --title "$tag" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"

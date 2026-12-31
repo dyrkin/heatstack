@@ -1,0 +1,38 @@
+mqtt:
+  broker: "tcp://MQTT_BROKER_IP:1883"
+  username: "${MQTT_USER}"
+  password: "${MQTT_PASSWORD}"
+  client_id: "heatstack"
+
+state_path: "/data/state.json"
+
+sensors:
+  room:
+    topic: "zigbee2mqtt/living_room"
+
+devices:
+  heating:
+    topic: "heating_device"
+    channels: 4
+
+zones:
+  living_room:
+    name: "Living room"
+    sensor: room
+    device: heating
+    relay: 1
+    target_temperature: 20.0
+    hysteresis: 0.3
+
+timing:
+  sensor_timeout: 4h
+  actuator_opening_delay: 3m
+  actuator_closing_delay: 3m
+  minimum_relay_on_time: 10m
+  minimum_relay_off_time: 10m
+  turn_on_stagger: 5s
+
+safety:
+  frost_protection_temperature: 8.0
+  failsafe_pulse: 15m
+  relay_keepalive: 5m

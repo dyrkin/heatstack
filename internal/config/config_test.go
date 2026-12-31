@@ -76,3 +76,17 @@ heating_water:
 		t.Errorf("water defaults: %+v", cfg.Water)
 	}
 }
+
+func TestOneZoneExampleLoads(t *testing.T) {
+	cfg, err := Load(filepath.Join("..", "..", "configs", "config.one-zone.example.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Zones) != 1 {
+		t.Fatalf("got %d zones, want 1", len(cfg.Zones))
+	}
+	zone := cfg.Zones["living_room"]
+	if zone.Sensor != "room" || zone.Device != "heating" || zone.Relay != 1 {
+		t.Fatalf("unexpected one-zone mapping: %+v", zone)
+	}
+}

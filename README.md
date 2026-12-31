@@ -13,11 +13,9 @@ Licensed under the [MIT License](LICENSE).
 It is a DIY controller for hydronic heating zones, not a complete boiler
 controller or a plug-and-play thermostat kit.
 
-> **Budget reality:** Heatstack itself needs no cloud account or recurring
-> subscription. Hardware is not included, and a complete setup still needs
-> compatible sensors, relays and valve actuators. If you already run Home
-> Assistant, MQTT and Zigbee2MQTT, you may be able to reuse that infrastructure.
-> Total cost depends on your heating system and the parts you already own.
+> **Budget reality:** Heatstack needs no cloud account or subscription, but it
+> does need compatible hardware. The example estimate below assumes you already
+> have Home Assistant, MQTT and Zigbee2MQTT running.
 
 ## Is it a good fit?
 
@@ -49,6 +47,11 @@ appliance), Home Assistant, an MQTT broker, Zigbee2MQTT for room sensors,
 Tasmota for relay devices, and a compatible thermal actuator and valve for each
 zone.
 
+For each zone, provide one temperature sensor, one Tasmota relay output, and a
+valve actuator that matches the valve and its electrical supply. The host,
+Home Assistant, MQTT broker and Zigbee coordinator can be shared across zones.
+An outdoor sensor and boiler setpoint automation are optional.
+
 The reference hardware used by this project is:
 
 | Role | Example |
@@ -63,6 +66,33 @@ outputs and sensors can be exposed through the expected MQTT integrations.
 Mains-powered relay and actuator wiring should be installed by a qualified
 electrician.
 
+### Example hardware cost
+
+**Owner-reported price snapshot: Poland, PLN, recorded 2026-12-31.** These
+prices came from actual purchases; delivery and installation are excluded.
+This four-zone example assumes existing Home Assistant, MQTT, Zigbee2MQTT, a
+Zigbee coordinator, and compatible zone valves. The sensor price is extrapolated
+from the three units purchased to four zones.
+
+| Part | Purchase price | Four-zone cost |
+| --- | ---: | ---: |
+| Room sensor: SONOFF SNZB-02D | 147.97 PLN for 3 (about 49.32 PLN each) | 197.29 PLN |
+| Valve actuator | 44 PLN each | 176.00 PLN |
+| Relay: SONOFF 4CH PRO R3 | 113 PLN for one 4-channel unit | 113.00 PLN |
+| **Total** | **Relay cost shared across four zones** | **486.29 PLN (about 122 PLN/zone)** |
+
+For just one zone, buying the whole four-channel relay makes the same example
+about **206 PLN upfront**; unused relay channels can serve later zones.
+
+Lower the cost by reusing compatible sensors, actuators and relay hardware you
+already own. A basic Zigbee temperature sensor without an LCD may cost less
+than the reference sensor; check that the exact model is
+[supported by Zigbee2MQTT](https://www.zigbee2mqtt.io/supported-devices/) and
+publishes a numeric `temperature` field. Sharing a Tasmota-compatible
+multi-channel relay across rooms is cheaper per zone than buying one relay per
+room. Confirm voltage, valve fit and relay output type before buying; optional
+outdoor and boiler-integration features are not needed for room thermostats.
+
 ## Quick start
 
 1. Set up Home Assistant, an MQTT broker and Zigbee2MQTT. Make sure Heatstack,
@@ -73,7 +103,7 @@ electrician.
 4. Create local config and credentials:
 
    ```sh
-   cp configs/config.example.yaml configs/config.yaml
+   cp configs/config.one-zone.example.yaml configs/config.yaml
    ```
 
    Edit `configs/config.yaml` with the broker address, sensor topics, Tasmota
@@ -90,7 +120,7 @@ electrician.
    `docker-compose.yml`:
 
    ```yaml
-   command: ["-config", "/config/config.yaml", "-dry-run"]
+   command: ["-config", "/config/config.yaml", "-dry-run", "-debug"]
    ```
 
    Then start the service and inspect its logs:
@@ -107,9 +137,36 @@ electrician.
    docker compose up -d --build heatstack
    ```
 
-The example config has four room zones and one optional outdoor sensor. Add or
-remove entries to match your installation. Generated runtime config is
-gitignored.
+The [one-zone config](configs/config.one-zone.example.yaml) is a minimal
+starting point. `configs/config.example.yaml` shows a four-zone setup with
+optional outdoor features. Generated runtime config is gitignored.
+
+## One-zone commissioning checklist
+
+Before enabling live relay control:
+
+1. In Zigbee2MQTT, confirm the room sensor is online and its MQTT message
+   contains a numeric `temperature` value on the topic in the config.
+2. Keep the actuator circuit isolated while checking the setup. Dry-run stops
+   Heatstack from sending relay switch commands; it does not turn off a relay
+   that is already on or block commands from other software.
+3. Run with `-dry-run -debug`. The log should show the incoming
+   `temperature sensor=room value=...` reading. If it does not, check the MQTT
+   topic and the sensor's `temperature` field.
+4. To check the mapping, temporarily set the thermostat target above the
+   reported room temperature in Home Assistant. Confirm the log identifies the
+   expected zone, device and channel, for example:
+
+   ```text
+   relay command zone=living_room device=heating relay=1 payload=ON dry_run=true
+   ```
+
+5. Restore the intended target. Only after the sensor and mapping are correct,
+   remove `-dry-run` and commission live control. Have a qualified electrician
+   handle mains-powered wiring.
+
+For Zigbee2MQTT, enable `advanced.last_seen: ISO_8601` so sensor freshness is
+preserved across controller restarts.
 
 ## What you get
 
@@ -161,14 +218,14 @@ are derived from the zone's configured `name`.
 ## Run without Docker
 
 For a non-Docker run, change `state_path` (and `outdoor.history_path` if used)
-in the config to writable local paths; the example config uses `/data/` paths
-for Docker.
+in `configs/config.one-zone.example.yaml` to writable local paths; the example
+uses `/data/` paths for Docker.
 
 ```sh
-cp configs/config.example.yaml configs/config.yaml
 export MQTT_USER=... MQTT_PASSWORD=...
-go run ./cmd/heatstack -config configs/config.yaml -dry-run
-go run ./cmd/heatstack -config configs/config.yaml
+go run ./cmd/heatstack -config configs/config.one-zone.example.yaml -dry-run -debug
+# Only after completing the commissioning checklist:
+go run ./cmd/heatstack -config configs/config.one-zone.example.yaml
 ```
 
 ## Docker image
@@ -185,6 +242,20 @@ docker compose up -d --no-build heatstack
 
 The image is a static binary on distroless. State is persisted in the
 `heatstack-data` volume.
+
+## Releases
+
+Create and push an annotated version tag with a short summary:
+
+```sh
+git tag -a v1.2.3 -m "Short summary of the release"
+git push origin v1.2.3
+```
+
+The workflow runs the tests, publishes `ghcr.io/dyrkin/heatstack:v1.2.3`, then
+creates a GitHub Release using the tag message and adds the matching image
+reference. Pin a release tag in `docker-compose.yml` when you want a known
+version; `latest` follows `main`.
 
 ## Tasmota setup (SONOFF 4CH PRO R3)
 
