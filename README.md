@@ -66,6 +66,18 @@ outputs and sensors can be exposed through the expected MQTT integrations.
 Mains-powered relay and actuator wiring should be installed by a qualified
 electrician.
 
+### Compatibility
+
+| Component | Project reference | Requirement for another model |
+| --- | --- | --- |
+| Room sensor | SONOFF SNZB-02D through Zigbee2MQTT | Zigbee2MQTT must publish a numeric `temperature` field in the MQTT JSON payload. Set `sensors.<id>.field` if the field is named differently. |
+| Relay | SONOFF 4CH PRO R3 running Tasmota; verified in the project setup | Must accept `cmnd/<topic>/POWER<n>` and report `stat/<topic>/POWER<n>`, `tele/<topic>/STATE` and `tele/<topic>/LWT` using Tasmota's default FullTopic. |
+| Valve actuator | Tech STT-230/2 M, M30 × 1.5, 230 V | Heatstack does not communicate with the actuator directly. Confirm the actuator's supply voltage and mechanical fit, and that the relay output is suitable. |
+
+Other sensors and Tasmota relays may work when they meet these MQTT
+requirements, but their exact models are not verified here. Check readings and
+relay mapping in dry-run before connecting actuator power.
+
 ### Example hardware cost
 
 **Owner-reported price snapshot: Poland, PLN, recorded 2026-12-31.** These
@@ -116,7 +128,14 @@ outdoor and boiler-integration features are not needed for room thermostats.
    MQTT_PASSWORD=your_mqtt_password
    ```
 
-5. Test without switching relays. Temporarily add this under `heatstack` in
+5. Validate the config without connecting to MQTT or controlling hardware:
+
+   ```sh
+   docker compose run --rm --no-deps --build heatstack \
+     -config /config/config.yaml -validate-config
+   ```
+
+6. Test without switching relays. Temporarily add this under `heatstack` in
    `docker-compose.yml`:
 
    ```yaml
@@ -130,7 +149,7 @@ outdoor and boiler-integration features are not needed for room thermostats.
    docker compose logs -f heatstack
    ```
 
-6. After verifying MQTT topics and relay mapping, remove `-dry-run` and start
+7. After verifying MQTT topics and relay mapping, remove `-dry-run` and start
    Heatstack normally:
 
    ```sh
@@ -285,12 +304,16 @@ needed for additional supported devices or zones.
 ## Tests
 
 ```sh
+go vet ./...
+go test -race ./...
+go run ./cmd/heatstack -config configs/config.one-zone.example.yaml -validate-config
 go test ./...
 ```
 
-This runs unit tests and simulated end-to-end tests using an embedded MQTT
-broker and fake Tasmota device. The end-to-end test uses its own topic namespace
-(`heatstack-e2e/...`), so Home Assistant is untouched.
+CI runs `go vet`, race-enabled unit and simulated end-to-end tests, and checks
+both tracked example configurations. The simulated end-to-end tests use an
+embedded MQTT broker and fake Tasmota device; they use their own topic
+namespace (`heatstack-e2e/...`), so Home Assistant is untouched.
 
 **Hardware test warning:** the following test switches real relays and moves
 actuators:

@@ -17,6 +17,7 @@ import (
 func main() {
 	cfgPath := flag.String("config", "configs/config.yaml", "path to the YAML configuration")
 	dryRun := flag.Bool("dry-run", false, "log relay decisions without sending relay commands")
+	validateConfig := flag.Bool("validate-config", false, "validate the configuration and exit without connecting to MQTT")
 	timeScale := flag.Float64("time-scale", 1, "run the control clock this many times faster (testing only)")
 	debug := flag.Bool("debug", false, "enable debug logging")
 	flag.Parse()
@@ -31,6 +32,11 @@ func main() {
 	if err != nil {
 		log.Error("load config", "err", err)
 		os.Exit(1)
+	}
+
+	if *validateConfig {
+		log.Info("configuration valid", "path", *cfgPath, "zones", len(cfg.Zones))
+		return
 	}
 
 	statusTopic := cfg.MQTT.BaseTopic + "/status"

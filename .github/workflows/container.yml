@@ -21,7 +21,12 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - run: go test ./...
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: Validate example configurations
+        run: |
+          go run ./cmd/heatstack -config configs/config.one-zone.example.yaml -validate-config
+          go run ./cmd/heatstack -config configs/config.example.yaml -validate-config
 
   build:
     needs: test
